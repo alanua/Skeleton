@@ -1,0 +1,203 @@
+--- a/app.py
++++ b/app.py
+@@ -559,14 +559,15 @@
+                     stale.unlink(missing_ok=True)
+ 
+ 
+-def _video_selection_read() -> dict:
++def _video_selection_read(*, cleanup_stale: bool = True) -> dict:
+     try:
+         data = json.loads(VIDEO_SELECTION.read_text(encoding='utf-8'))
+         if not isinstance(data, dict):
+             return {}
+         job_id = str(data.get('job_id') or '').strip()
+         if job_id and not _job_path(job_id).exists():
+-            VIDEO_SELECTION.unlink(missing_ok=True)
++            if cleanup_stale:
++                VIDEO_SELECTION.unlink(missing_ok=True)
+             return {}
+         return data
+     except Exception:
+@@ -5811,10 +5812,10 @@
+     return value
+ 
+ 
+-def _history_preference(group: dict) -> dict:
++def _history_preference(group: dict, context: dict | None = None) -> dict:
+     jobs = sorted(group.get('jobs') or [], key=lambda item: item[0], reverse=True)
+     group_id = _history_group_id(group.get('key') or '')
+-    selection = _video_selection_read()
++    selection = _video_selection_read() if context is None else context['selection']
+     source_rows: list[tuple[dict, dict]] = []
+     available_seasons: set[str] = set()
+     for _, candidate_job in jobs:
+@@ -5868,18 +5869,29 @@
+         }
+ 
+     def state_preference(filename: str) -> dict | None:
+-        try:
+-            data = json.loads((STATE / filename).read_text(encoding='utf-8'))
+-        except Exception:
++        # One lazy state/owner read per canonical projection, never a global
++        # cache. Keep ownership checks and semantic source validation per work.
++        if context is not None and filename in context['states']:
++            snapshot = context['states'][filename]
++        else:
++            snapshot = None
++            try:
++                data = json.loads((STATE / filename).read_text(encoding='utf-8'))
++            except Exception:
++                data = {}
++            job_id = str(data.get('job_id') or data.get('last_job_id') or '') if isinstance(data, dict) else ''
++            if job_id:
++                try:
++                    state_job = json.loads(_job_path(job_id).read_text(encoding='utf-8'))
++                except Exception:
++                    state_job = {}
++                owner = _history_group_for_job(state_job)
++                snapshot = (data, state_job, owner)
++            if context is not None:
++                context['states'][filename] = snapshot
++        if snapshot is None:
+             return None
+-        job_id = str(data.get('job_id') or data.get('last_job_id') or '')
+-        if not job_id:
+-            return None
+-        try:
+-            state_job = json.loads(_job_path(job_id).read_text(encoding='utf-8'))
+-        except Exception:
+-            state_job = {}
+-        owner = _history_group_for_job(state_job)
++        data, state_job, owner = snapshot
+         belongs = owner is not None and owner.get('key') == group.get('key')
+         if not belongs:
+             return None
+@@ -5961,7 +5973,7 @@
+     return max(ranked, key=lambda item: item[0])[1] if ranked else None
+ 
+ 
+-def _history_item(group: dict) -> dict:
++def _history_item(group: dict, preference_context: dict | None = None) -> dict:
+     jobs = sorted(group.get('jobs') or [], key=lambda item: item[0], reverse=True)
+     newest = jobs[0][1]
+     catalog_job = _history_catalog_job(group)
+@@ -6047,7 +6059,7 @@
+         if isinstance(legacy_pref, dict) and legacy_pref.get('hidden'):
+             stored_preference = {'hidden': True}
+     last_viewed_at = int(stored_preference.get('updated_at') or 0) if isinstance(stored_preference, dict) else 0
+-    preferred = _history_preference(group)
++    preferred = _history_preference(group, preference_context)
+     preferred_season = str(preferred.get('season') or '')
+     history_poster_season = ''
+     if media_type == 'tv':
+@@ -6862,6 +6874,7 @@
+                 and now_mono - float(_HISTORY_RESPONSE_CACHE.get('at') or 0.0) < 15.0):
+             payload = cached
+         else:
++            build_signature = _history_checkpoint_build_signature()
+             _, _, canonical = _media_history_read_indexes()
+             items = [dict(item) for item in canonical.values()]
+             items.sort(key=lambda item: (
+@@ -6874,7 +6887,8 @@
+             payload = {'items': items, 'sort': 'added_or_viewed_desc',
+                        '_catalog_revision': hashlib.sha256(json.dumps(items, sort_keys=True, ensure_ascii=False, separators=(',', ':')).encode('utf-8')).hexdigest(),
+                        '_visible_count': sum(not bool(item.get('hidden')) for item in items)}
+-            if signature is not None and signature == _history_response_signature():
++            if (signature is not None and signature == _history_response_signature()
++                    and build_signature is not None and build_signature == _history_checkpoint_build_signature()):
+                 _HISTORY_RESPONSE_CACHE.update(signature=signature, payload=payload, at=time.monotonic())
+             else:
+                 _HISTORY_RESPONSE_CACHE.update(signature=None, payload=None, at=0.0)
+@@ -9721,9 +9735,12 @@
+     canonical: dict[str, dict] = {}
+     refs: dict[str, dict] = {}
+     alias_rows: list[tuple] = []
++    # Shared only for this rebuild; the outer read signature still guards
++    # publication across concurrent selection, checkpoint and catalog changes.
++    preference_context = {'selection': _video_selection_read(cleanup_stale=False), 'states': {}}
+     for _key, group in _video_history_groups().items():
+         gid = _history_group_id(str(group.get('key') or _key))
+-        item = _history_item(group)
++        item = _history_item(group, preference_context)
+         group = {**group, '_media_canonical_projection': item}
+         canonical[gid] = item
+         refs[gid] = group
+@@ -9897,10 +9914,38 @@
+ _MEDIA_HISTORY_READ_INDEX = {'signature': None, 'at': 0.0, 'value': None}
+ 
+ 
++def _history_checkpoint_signature(filename: str):
++    # Only the fields consumed by state_preference affect the canonical cards.
++    # Position/time changes are still read directly by endpoint history.
++    path = STATE / filename
++    def signature(p):
++        try:
++            st = p.stat()
++            return (st.st_dev, st.st_ino, st.st_mtime_ns, st.st_size)
++        except FileNotFoundError:
++            return ()
++    try:
++        before = signature(path)
++        if not before:
++            return ('missing',) if not signature(path) else None
++        data = json.loads(path.read_text(encoding='utf-8'))
++        if not isinstance(data, dict) or before != signature(path):
++            return None
++        values = tuple(str(data.get(k) or '') for k in (
++            'job_id', 'last_job_id', 'source_id', 'last_source_id',
++            'season', 'episode', 'voice'))
++        jid = values[0] or values[1]
++        job_signature = signature(_job_path(jid)) if jid else ()
++        return ('present', values, job_signature)
++    except Exception:
++        # Uncertain or malformed input must not produce a reusable cache key.
++        return None
++
++
+ def _media_history_read_index_signature():
+     paths = (JOBS, HISTORY_RUNTIME_JOBS, VIDEO_HISTORY_DELETIONS,
+-             VIDEO_HISTORY_PREFERENCES, VIDEO_SELECTION, STATE / 'current.json',
+-             STATE / 'last-vod.json', STATE / 'tmdb-work-details.json', STATE / 'tmdb-season-metadata.json',
++             VIDEO_HISTORY_PREFERENCES, VIDEO_SELECTION,
++             STATE / 'tmdb-work-details.json', STATE / 'tmdb-season-metadata.json',
+              STATE / 'media-catalog.sqlite3', STATE / 'media-catalog.sqlite3-wal')
+     result = []
+     for path in paths:
+@@ -9909,6 +9954,25 @@
+             result.append((st.st_dev, st.st_ino, st.st_mtime_ns, st.st_size))
+         except FileNotFoundError:
+             result.append(None)
++        except OSError:
++            return None
++    for filename in ('current.json', 'last-vod.json'):
++        checkpoint = _history_checkpoint_signature(filename)
++        if checkpoint is None:
++            return None
++        result.append(checkpoint)
++    return tuple(result)
++
++def _history_checkpoint_build_signature():
++    # A semantic cache hit may ignore progress-only replacement. A newly
++    # built snapshot, however, must never be published across an ABA change.
++    result = []
++    for filename in ('current.json', 'last-vod.json'):
++        try:
++            st = (STATE / filename).stat()
++            result.append((st.st_dev, st.st_ino, st.st_mtime_ns, st.st_size))
++        except FileNotFoundError:
++            result.append(())
+         except OSError:
+             return None
+     return tuple(result)
+@@ -9927,8 +9991,10 @@
+                 and signature == _MEDIA_HISTORY_READ_INDEX['signature']
+                 and now - _MEDIA_HISTORY_READ_INDEX['at'] < 15.0):
+             return value
++        build_signature = _history_checkpoint_build_signature()
+         value = _media_history_group_indexes()
+-        if signature is not None and signature == _media_history_read_index_signature():
++        if (signature is not None and signature == _media_history_read_index_signature()
++                and build_signature is not None and build_signature == _history_checkpoint_build_signature()):
+             _MEDIA_HISTORY_READ_INDEX.update(signature=signature, at=time.monotonic(), value=value)
+         else:
+             _MEDIA_HISTORY_READ_INDEX.update(signature=None, at=0.0, value=None)
