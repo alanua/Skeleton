@@ -6,6 +6,7 @@ set -euo pipefail
 SOURCE_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 INSTALL_ROOT="${SKELETON_MAIL_INSTALL_ROOT:-/opt/skeleton-mail-operations}"
 STATE_ROOT="${SKELETON_MAIL_STATE_ROOT:-/var/lib/skeleton/mail}"
+SCHEDULER_ROOT="${SKELETON_MAIL_SCHEDULER_ROOT:-/var/lib/skeleton/scheduler}"
 SERVICE_USER="${SKELETON_MAIL_USER:-agent}"
 SERVICE_GROUP="${SKELETON_MAIL_GROUP:-agent}"
 
@@ -32,6 +33,7 @@ import integrations.mail_scheduler
 
 # Activation is deliberately NOT part of installation.
 install -d -m 0700 -o "$SERVICE_USER" -g "$SERVICE_GROUP" "$STATE_ROOT"
+install -d -m 0700 -o "$SERVICE_USER" -g "$SERVICE_GROUP" "$SCHEDULER_ROOT"
 install -m 0644 "$SOURCE_ROOT/ops/systemd/skeleton-mail-operations.service" /etc/systemd/system/skeleton-mail-operations.service
 install -m 0644 "$SOURCE_ROOT/ops/systemd/skeleton-mail-operations.timer" /etc/systemd/system/skeleton-mail-operations.timer
 systemctl daemon-reload
