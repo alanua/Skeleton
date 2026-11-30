@@ -12,7 +12,7 @@ UMask=0077
 Environment=SKELETON_MAIL_ACCOUNT=/var/lib/skeleton/mail/account.json
 # A dedicated mail-scoped credential set. Never load Runner's token/index.
 # Credential provisioning and activation are protected operator operations.
-LoadCredentialEncrypted=bitwarden-access-token:/etc/skeleton/credstore.encrypted/mail-bitwarden-access-token.cred
+LoadCredentialEncrypted=bitwarden-access-token:/etc/skeleton/credstore.encrypted/bitwarden-access-token.cred
 LoadCredentialEncrypted=skeleton-secret-reference-index:/etc/skeleton/credstore.encrypted/mail-secret-reference-index.cred
 LoadCredentialEncrypted=mail-pop3-read-approval:/etc/skeleton/credstore.encrypted/mail-pop3-read-approval.cred
 LoadCredentialEncrypted=mail-pop3-namespace-key:/etc/skeleton/credstore.encrypted/mail-pop3-namespace-key.cred

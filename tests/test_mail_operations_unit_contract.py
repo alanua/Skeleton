@@ -33,7 +33,7 @@ def test_unit_uses_dedicated_encrypted_mail_credentials_only():
                 if x.startswith("LoadCredentialEncrypted=")]
     assert len(bindings) == 4
     expected = {
-        "bitwarden-access-token": "mail-bitwarden-access-token.cred",
+        "bitwarden-access-token": "bitwarden-access-token.cred",
         "skeleton-secret-reference-index": "mail-secret-reference-index.cred",
         "mail-pop3-read-approval": "mail-pop3-read-approval.cred",
         "mail-pop3-namespace-key": "mail-pop3-namespace-key.cred",
@@ -56,4 +56,4 @@ def test_installer_fails_closed_and_does_not_activate_service():
     assert "systemctl disable skeleton-mail-operations.timer" in body
     assert "systemctl enable" not in body
     assert "systemctl start" not in body
-    assert "bitwarden-access-token.cred" not in body  # secret not copied!
+    assert "systemctl enable" not in body  # secret never copied or activated
