@@ -73,6 +73,8 @@ class MailStateStore:
                 (account_ref, provider, cursor_ref, now),
             )
 
+    _PROCESSING_LEASE_SECONDS = 900
+
     def claim_message(
         self,
         *,
@@ -81,7 +83,13 @@ class MailStateStore:
         now: int,
         max_attempts: int,
     ) -> tuple[MailMessageState, bool]:
+        if not account_ref or not message_hash or max_attempts < 1:
+            raise ValueError("invalid mail claim")
         with self._connect() as connection:
+            # SQLite's deferred transaction would let competing workers both
+            # SELECT an unclaimed message before either writes. Reserve the
+            # writer slot before the read; never retry an active lease.
+            connection.execute("BEGIN IMMEDIATE")
             row = connection.execute(
                 "SELECT * FROM message_states WHERE message_hash = ?",
                 (message_hash,),
@@ -101,50 +109,75 @@ class MailStateStore:
                     True,
                 )
             state = self._message_state(row)
+            if state.account_ref != account_ref:
+                # A legacy hash must never grant a different mailbox access
+                # to its state or cause another account to be deduplicated.
+                return state, False
             if state.status in {"done", "ignored", "needs_operator"}:
                 return state, False
-            if state.attempts >= max_attempts:
-                self.mark_message(
-                    message_hash=message_hash,
-                    status="needs_operator",
-                    reason="MAIL_RETRY_LIMIT_EXHAUSTED",
-                    now=now,
+            if state.status == "processing":
+                if now < state.updated_at + self._PROCESSING_LEASE_SECONDS:
+                    return state, False
+                # A lease expiring is not proof the old worker has stopped.
+                # Never auto-claim an in-flight message again: route recovery
+                # to operator review to avoid concurrent mailbox processing.
+                connection.execute(
+                    """
+                    UPDATE message_states
+                       SET status = 'needs_operator',
+                           updated_at = ?,
+                           last_reason = 'MAIL_PROCESSING_LEASE_EXPIRED'
+                     WHERE message_hash = ? AND account_ref = ?
+                    """,
+                    (now, message_hash, account_ref),
+                )
+                exhausted = MailMessageState(
+                    message_hash, account_ref, "needs_operator",
+                    state.attempts, state.first_seen_at, now,
+                    "MAIL_PROCESSING_LEASE_EXPIRED",
+                )
+            elif state.attempts >= max_attempts:
+                connection.execute(
+                    """
+                    UPDATE message_states
+                       SET status = 'needs_operator',
+                           updated_at = ?,
+                           last_reason = 'MAIL_RETRY_LIMIT_EXHAUSTED'
+                     WHERE message_hash = ? AND account_ref = ?
+                    """,
+                    (now, message_hash, account_ref),
+                )
+                exhausted = MailMessageState(
+                    message_hash, account_ref, "needs_operator",
+                    state.attempts, state.first_seen_at, now, "MAIL_RETRY_LIMIT_EXHAUSTED",
+                )
+            else:
+                connection.execute(
+                    """
+                    UPDATE message_states
+                       SET status = 'processing',
+                           attempts = attempts + 1,
+                           updated_at = ?,
+                           last_reason = 'PROCESSING'
+                     WHERE message_hash = ? AND account_ref = ?
+                    """,
+                    (now, message_hash, account_ref),
                 )
                 return (
                     MailMessageState(
-                        message_hash,
-                        account_ref,
-                        "needs_operator",
-                        state.attempts,
-                        state.first_seen_at,
-                        now,
-                        "MAIL_RETRY_LIMIT_EXHAUSTED",
+                        message_hash, account_ref, "processing",
+                        state.attempts + 1, state.first_seen_at, now, "PROCESSING",
                     ),
-                    False,
+                    True,
                 )
-            connection.execute(
-                """
-                UPDATE message_states
-                   SET status = 'processing',
-                       attempts = attempts + 1,
-                       updated_at = ?,
-                       last_reason = 'PROCESSING'
-                 WHERE message_hash = ?
-                """,
-                (now, message_hash),
-            )
-            return (
-                MailMessageState(
-                    message_hash,
-                    account_ref,
-                    "processing",
-                    state.attempts + 1,
-                    state.first_seen_at,
-                    now,
-                    "PROCESSING",
-                ),
-                True,
-            )
+        # Lifecycle writes take a separate SQLite connection. They must occur
+        # only after the claim transaction has committed.
+        self.record_lifecycle(
+            message_hash=message_hash, account_ref=account_ref,
+            state="BLOCKED", blocker_reason=exhausted.last_reason,
+            next_action="operator_review_action_required_mail", now=now,
+        )
+        return exhausted, False
 
     def record_lifecycle(
         self,
