@@ -7,9 +7,10 @@ def test_pop3_without_trusted_registration_fails_closed():
     account = MailProviderAccount(
         "acct:pop3-iua-primary", "pop3", 60, 1, "all",
     )
-    with pytest.raises(MailOperationError) as error:
+    from integrations.mail_pop3_registered import Pop3RegistrationBlocked
+    with pytest.raises(Pop3RegistrationBlocked) as error:
         worker._provider(account, None)
-    assert error.value.reason_code == "POP3_TRUSTED_BINDING_REQUIRED"
+    assert str(error.value) == "POP3_TRUSTED_SYSTEMD_CREDENTIALS_REQUIRED"
 
 
 def test_reject_tampered_registered_account_fields():

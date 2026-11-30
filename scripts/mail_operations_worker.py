@@ -14,6 +14,7 @@ if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
 from adapters.gmail_mail_provider import build_registered_gmail_provider
+from integrations.mail_pop3_registered import build_registered_pop3_provider
 from core.mail_provider import MailProvider, MailProviderAccount, StaticMailProvider
 from core.mail_operations import MailOperationError
 from core.mail_runtime import MailRuntime, build_mail_dispatcher
@@ -155,11 +156,9 @@ def _provider(account: MailProviderAccount, fixture: Path | None) -> MailProvide
     if account.provider == "static":
         return StaticMailProvider(())
     if account.provider == "pop3":
-        # The provider implementation exists, but live credential/runtime
-        # registration is an independent protected operator gate.
-        raise MailOperationError(
-            "POP3_TRUSTED_BINDING_REQUIRED",
-            "POP3 registered credentials and operator approval required",
+        return build_registered_pop3_provider(
+            account_ref=account.account_ref,
+            authority_environment=os.environ,
         )
     raise ValueError("MAIL_PROVIDER_NOT_CONFIGURED")
 
