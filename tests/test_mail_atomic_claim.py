@@ -36,8 +36,12 @@ def test_reclaim_only_after_expired_lease(tmp_path):
     assert claim(1000)[1] is True
     assert claim(1001)[1] is False
     assert claim(1899)[1] is False
-    assert claim(1900)[1] is True
-    assert store.get_message("d" * 64).attempts == 2
+    state, ok = claim(1900)
+    assert ok is False
+    assert state.status == "needs_operator"
+    assert state.attempts == 1
+    assert state.last_reason == "MAIL_PROCESSING_LEASE_EXPIRED"
+    assert claim(1901)[1] is False
 
 
 def test_failed_message_retries_without_waiting_for_lease(tmp_path):
@@ -58,7 +62,7 @@ def test_failed_message_retries_without_waiting_for_lease(tmp_path):
     assert ok and state.attempts == 2
 
 
-def test_retry_limit_returns_blocked_lifecycle(tmp_path):
+def test_expired_processing_is_blocked_for_operator_not_reclaimed(tmp_path):
     store = MailStateStore(tmp_path / "state.sqlite")
     store.initialize()
     store.claim_message(
@@ -72,7 +76,38 @@ def test_retry_limit_returns_blocked_lifecycle(tmp_path):
     assert ok is False
     assert state.status == "needs_operator"
     assert state.attempts == 1
+    assert state.last_reason == "MAIL_PROCESSING_LEASE_EXPIRED"
+    # Never create a second owner, even well past the original lease.
+    later, claimed = store.claim_message(
+        message_hash="d" * 64, account_ref="acct:test",
+        now=100000, max_attempts=3,
+    )
+    assert claimed is False and later.status == "needs_operator"
+    assert later.attempts == 1
+    assert any(
+        item.get("state") == "BLOCKED"
+        for item in store.pending_lifecycle_work()
+    )
+
+
+def test_failed_retry_limit_requires_operator(tmp_path):
+    store = MailStateStore(tmp_path / "state.sqlite")
+    store.initialize()
+    store.claim_message(
+        message_hash="d" * 64, account_ref="acct:test",
+        now=1000, max_attempts=1,
+    )
+    store.mark_message(
+        message_hash="d" * 64, status="failed",
+        reason="SYNTHETIC_FAILED", now=1001,
+    )
+    state, ok = store.claim_message(
+        message_hash="d" * 64, account_ref="acct:test",
+        now=1002, max_attempts=1,
+    )
+    assert not ok and state.status == "needs_operator"
     assert state.last_reason == "MAIL_RETRY_LIMIT_EXHAUSTED"
+    assert state.attempts == 1
 
 
 def test_legacy_hash_owned_by_other_account_is_not_claimed(tmp_path):

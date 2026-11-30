@@ -115,10 +115,28 @@ class MailStateStore:
                 return state, False
             if state.status in {"done", "ignored", "needs_operator"}:
                 return state, False
-            if (state.status == "processing"
-                and now < state.updated_at + self._PROCESSING_LEASE_SECONDS):
-                return state, False
-            if state.attempts >= max_attempts:
+            if state.status == "processing":
+                if now < state.updated_at + self._PROCESSING_LEASE_SECONDS:
+                    return state, False
+                # A lease expiring is not proof the old worker has stopped.
+                # Never auto-claim an in-flight message again: route recovery
+                # to operator review to avoid concurrent mailbox processing.
+                connection.execute(
+                    """
+                    UPDATE message_states
+                       SET status = 'needs_operator',
+                           updated_at = ?,
+                           last_reason = 'MAIL_PROCESSING_LEASE_EXPIRED'
+                     WHERE message_hash = ? AND account_ref = ?
+                    """,
+                    (now, message_hash, account_ref),
+                )
+                exhausted = MailMessageState(
+                    message_hash, account_ref, "needs_operator",
+                    state.attempts, state.first_seen_at, now,
+                    "MAIL_PROCESSING_LEASE_EXPIRED",
+                )
+            elif state.attempts >= max_attempts:
                 connection.execute(
                     """
                     UPDATE message_states
@@ -156,7 +174,7 @@ class MailStateStore:
         # only after the claim transaction has committed.
         self.record_lifecycle(
             message_hash=message_hash, account_ref=account_ref,
-            state="BLOCKED", blocker_reason="MAIL_RETRY_LIMIT_EXHAUSTED",
+            state="BLOCKED", blocker_reason=exhausted.last_reason,
             next_action="operator_review_action_required_mail", now=now,
         )
         return exhausted, False
