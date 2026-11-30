@@ -56,4 +56,9 @@ def test_installer_fails_closed_and_does_not_activate_service():
     assert "systemctl disable skeleton-mail-operations.timer" in body
     assert "systemctl enable" not in body
     assert "systemctl start" not in body
-    assert "systemctl enable" not in body  # secret never copied or activated
+    # Bootstrap is installed as source only, not executed or given any references.
+    assert ('install -m 0750 -o root -g root "$SOURCE_ROOT/scripts/mail_reference_index_bootstrap.py"' in body)
+    assert ' "$INSTALL_ROOT/mail_reference_index_bootstrap.py"' in body
+    assert "mail_reference_index_bootstrap.py <" not in body
+    assert "systemd-creds encrypt" not in body
+    assert "skeleton-secret-reference-index.cred" not in body

@@ -21,6 +21,9 @@ for pkg in core adapters integrations; do
     done < <(cd "$SOURCE_ROOT" && git ls-files -z "$pkg/*.py")
 done
 install -m 0755 "$SOURCE_ROOT/scripts/mail_operations_worker.py" "$INSTALL_ROOT/mail_operations_worker.py"
+# Keep the operator-only bootstrap installed across normal code refreshes.
+# This copies SOURCE ONLY; it never reads refs, invokes bootstrap or provisions secrets.
+install -m 0750 -o root -g root "$SOURCE_ROOT/scripts/mail_reference_index_bootstrap.py" "$INSTALL_ROOT/mail_reference_index_bootstrap.py"
 install -m 0644 "$SOURCE_ROOT/docs/MAIL_OPERATIONS.md" "$INSTALL_ROOT/MAIL_OPERATIONS.md"
 
 # Local package import test before touching systemd or the private state dir.
