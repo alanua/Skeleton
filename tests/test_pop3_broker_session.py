@@ -73,7 +73,8 @@ class MockTransport:
         raise AssertionError("MUST NEVER FETCH BODY")
 
 
-def make_factory(*, missing=None, fail_auth=False, mismatch_target=False):
+def make_factory(*, missing=None, fail_auth=False, mismatch_target=False,
+                 allow_read=True, read_verifier=None):
     transport = MockTransport(fail_auth=fail_auth)
     destinations = []
 
@@ -81,7 +82,9 @@ def make_factory(*, missing=None, fail_auth=False, mismatch_target=False):
         destinations.append((host, port, timeout, context))
         return transport
 
-    factory = RegisteredPop3SessionFactory(ENDPOINT, connector=connect)
+    verifier = read_verifier if read_verifier is not None else (lambda account, action: allow_read)
+    factory = RegisteredPop3SessionFactory(ENDPOINT, connector=connect,
+                                          read_authorization=verifier)
     bindings = []
     for field in ("login", "password"):
         bindings.append(ServiceCredentialBinding(
@@ -129,6 +132,45 @@ def test_readonly_surface_has_no_delete_or_retr():
     session.close()
 
 
+def test_missing_trusted_read_verifier_rejected_at_constructor():
+    with pytest.raises(TypeError):
+        RegisteredPop3SessionFactory(ENDPOINT, connector=lambda *_a, **_kw: None)
+    with pytest.raises(RegisteredPop3SessionError, match="TRUSTED_AUTHORIZATION_MISSING"):
+        RegisteredPop3SessionFactory(ENDPOINT, read_authorization=None)
+
+
+def test_denied_read_permission_no_secret_resolution_or_network():
+    factory, transport, store, destinations = make_factory(allow_read=False)
+    with pytest.raises(RegisteredPop3SessionError, match="READ_AUTHORIZATION_REQUIRED"):
+        factory("acct:pop3-iua-primary")
+    assert store.calls == []
+    assert destinations == []
+    assert factory._login is None
+    assert factory._password is None
+
+
+def test_read_verifier_exception_fails_closed():
+    def fail(_account, _action):
+        raise RuntimeError("PRIVATE VERIFIER ERROR")
+    factory, transport, store, destinations = make_factory(read_verifier=fail)
+    with pytest.raises(RegisteredPop3SessionError, match="READ_AUTHORIZATION_REQUIRED") as error:
+        factory("acct:pop3-iua-primary")
+    assert "PRIVATE" not in str(error.value)
+    assert store.calls == []
+    assert destinations == []
+
+
+def test_read_verifier_receives_exact_identity_and_action():
+    seen = []
+    def check(account, action):
+        seen.append((account, action))
+        return account == "acct:pop3-iua-primary" and action == "mail.pop3.readonly"
+    factory, transport, store, destinations = make_factory(read_verifier=check)
+    session = factory("acct:pop3-iua-primary")
+    session.close()
+    assert seen == [("acct:pop3-iua-primary", "mail.pop3.readonly")]
+
+
 def test_wrong_account_rejected_before_broker_or_network():
     factory,transport,store,destinations=make_factory()
     with pytest.raises(RegisteredPop3SessionError,match="SCOPE_DENIED"):
@@ -164,7 +206,8 @@ def test_invalid_endpoint_host_denied():
 
 
 def test_factory_requires_broker():
-    f=RegisteredPop3SessionFactory(ENDPOINT,connector=lambda *_a,**_k:None)
+    f=RegisteredPop3SessionFactory(ENDPOINT,connector=lambda *_a,**_k:None,
+                                   read_authorization=lambda account, action: True)
     with pytest.raises(RegisteredPop3SessionError,match="SCOPE_DENIED"):
         f("acct:pop3-iua-primary")
 

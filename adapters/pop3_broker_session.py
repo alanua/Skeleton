@@ -86,11 +86,15 @@ class RegisteredPop3SessionFactory:
     def __init__(
         self, endpoint: TrustedPop3Endpoint, *,
         connector: Callable[..., object] = poplib.POP3_SSL,
+        read_authorization: Callable[[str, str], bool],
     ):
+        if not callable(read_authorization):
+            raise RegisteredPop3SessionError("POP3_TRUSTED_AUTHORIZATION_MISSING")
         if not isinstance(endpoint, TrustedPop3Endpoint):
             raise RegisteredPop3SessionError("POP3_ENDPOINT_NOT_REGISTERED")
         self.endpoint = endpoint
         self._connector = connector
+        self._read_authorization = read_authorization
         self._broker: CredentialBroker | None = None
         self._active = False
         self._login: str | None = None
@@ -129,6 +133,15 @@ class RegisteredPop3SessionFactory:
             raise RegisteredPop3SessionError("POP3_SESSION_SCOPE_DENIED")
         self._active = True
         try:
+            # Runtime-owned account/action approval must precede any secret use.
+            # Constructor injection alone is not operator identity: production
+            # registration must keep the verifier outside untrusted callers.
+            try:
+                authorized = self._read_authorization(account_ref, self.ACTION) is True
+            except Exception:
+                authorized = False
+            if not authorized:
+                raise RegisteredPop3SessionError("POP3_READ_AUTHORIZATION_REQUIRED")
             for field in ("login", "password"):
                 try:
                     receipt = self._broker.use(
