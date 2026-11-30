@@ -75,8 +75,9 @@ def test_explicit_credential_registration_uses_existing_canonical_broker(tmp_pat
         provider = "bitwarden"
 
         @classmethod
-        def from_systemd_credentials(cls, authority_environment):
+        def from_systemd_credentials(cls, authority_environment, *, server_url=None):
             assert authority_environment is env
+            assert server_url == "https://vault.bitwarden.eu"
             return cls()
 
         def resolve(self, reference, context):

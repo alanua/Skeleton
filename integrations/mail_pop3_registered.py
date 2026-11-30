@@ -114,7 +114,7 @@ def build_registered_pop3_provider(
         broker = CredentialBroker(
             catalog=ServiceCredentialCatalog(bindings),
             stores={"bitwarden": BwsCliSecretsManagerStore.from_systemd_credentials(
-                authority_environment
+                authority_environment, server_url="https://vault.bitwarden.eu"
             )},
             adapters={"in_process": InProcessCredentialAdapter(factory.targets())},
             runtime_contexts={_SERVICE: context},
