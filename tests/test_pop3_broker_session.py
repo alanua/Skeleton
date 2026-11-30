@@ -18,7 +18,7 @@ from core.mail_provider import MailProviderAccount, MailProviderCursor
 
 CTX = SecretResolutionContext("test-device", "mail-read", "mail_poll")
 VALUES = {"login": "synthetic@example.test", "password": "synthetic-secret"}
-ENDPOINT = TrustedPop3Endpoint("acct:pop3-iua-primary", "mail-pop3-iua", "pop.i.ua")
+ENDPOINT = TrustedPop3Endpoint("acct:pop3-iua-primary", "mail-pop3-iua", "pop.ua.fm")
 
 
 class MockStore:
@@ -114,7 +114,7 @@ def test_canonical_broker_creates_readonly_session():
     assert transport.calls == ["USER", "PASS"]
     assert store.calls == ["login", "password"]
     host,port,timeout,tls = destinations[0]
-    assert (host,port,timeout) == ("pop.i.ua",995,12)
+    assert (host,port,timeout) == ("pop.ua.fm",995,12)
     assert isinstance(tls,ssl.SSLContext) and tls.check_hostname
     assert tls.verify_mode == ssl.CERT_REQUIRED
     assert session.uidl()[0] == b"+OK"

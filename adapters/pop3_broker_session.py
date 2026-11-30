@@ -31,7 +31,7 @@ class TrustedPop3Endpoint:
         # The endpoint is a CODE-OWNED registration, not a request argument.
         if (self.account_ref != "acct:pop3-iua-primary"
             or self.service_id != "mail-pop3-iua"
-            or self.hostname != "pop.i.ua"
+            or self.hostname != "pop.ua.fm"
             or type(self.port) is not int or self.port != 995):
             raise RegisteredPop3SessionError("POP3_ENDPOINT_NOT_REGISTERED")
 
