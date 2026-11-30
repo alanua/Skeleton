@@ -8,17 +8,65 @@ from pathlib import Path
 import sys
 import time
 
-_REPO_ROOT = Path(__file__).resolve().parents[1]
+_SCRIPT_ROOT = Path(__file__).resolve().parent
+_REPO_ROOT = _SCRIPT_ROOT if (_SCRIPT_ROOT / "core").is_dir() else _SCRIPT_ROOT.parent
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
 from adapters.gmail_mail_provider import build_registered_gmail_provider
 from core.mail_provider import MailProvider, MailProviderAccount, StaticMailProvider
+from core.mail_operations import MailOperationError
 from core.mail_runtime import MailRuntime, build_mail_dispatcher
 from core.mail_state import MailStateStore
 from core.scheduler_engine import SchedulerEngine, SchedulerEngineConfig
 from core.scheduler_store import SchedulerStore
 from integrations.mail_scheduler import build_mail_poll_schedule
+
+
+class _AccountProviderRouter:
+    """One runtime/provider key, account-scoped underlying providers.
+
+    Authenticated accounts are registered in a code-reviewed account catalog.
+    A scheduled task cannot manufacture a different account configuration.
+    """
+
+    def __init__(
+        self, provider: str, accounts: dict[str, MailProviderAccount], fixture: Path | None
+    ) -> None:
+        self.provider = provider
+        self._accounts = accounts
+        self._fixture = fixture
+
+    def poll(self, account, cursor, *, max_messages):
+        expected = self._accounts.get(account.account_ref)
+        if expected is None or expected.to_mapping() != account.to_mapping():
+            raise MailOperationError("MAIL_ACCOUNT_NOT_REGISTERED", "unregistered account")
+        return _provider(account, self._fixture).poll(
+            account, cursor, max_messages=max_messages
+        )
+
+
+def _load_accounts(path: Path) -> tuple[MailProviderAccount, ...]:
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    candidates = raw if isinstance(raw, list) else raw.get("accounts") if isinstance(raw, dict) and "accounts" in raw else [raw]
+    if not isinstance(candidates, list) or not 1 <= len(candidates) <= 32:
+        raise ValueError("MAIL_ACCOUNTS_INVALID")
+    accounts = tuple(MailProviderAccount.from_mapping(x) for x in candidates)
+    if len({x.account_ref for x in accounts}) != len(accounts):
+        raise ValueError("MAIL_DUPLICATE_ACCOUNT")
+    if any(x.provider == "static" for x in accounts):
+        # Offline fixture mode only; never allow a real timer to use a
+        # static account with no explicit test fixture.
+        raise ValueError("MAIL_STATIC_ACCOUNT_NOT_ALLOWED")
+    return accounts
+
+
+def _providers(accounts: tuple[MailProviderAccount, ...], fixture: Path | None):
+    providers = {}
+    for provider in {account.provider for account in accounts}:
+        bound = {account.account_ref: account for account in accounts if account.provider == provider}
+        providers[provider] = _AccountProviderRouter(provider, bound, fixture)
+    return providers
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -39,19 +87,24 @@ def main() -> int:
     args = _parser().parse_args()
     now = int(time.time()) if args.now is None else args.now
     try:
-        account = MailProviderAccount.from_mapping(
-            json.loads(args.account.read_text(encoding="utf-8"))
-        )
+        accounts = _load_accounts(args.account)
         scheduler_store = SchedulerStore(args.scheduler_db)
         scheduler_store.initialize()
         if args.command == "register":
-            schedule = build_mail_poll_schedule(account)
-            record, created = scheduler_store.register(schedule, now=now, enabled=True)
+            outcomes = []
+            for account in accounts:
+                schedule = build_mail_poll_schedule(account)
+                record, created = scheduler_store.register(schedule, now=now, enabled=True)
+                outcomes.append({
+                    "schedule_id": record.spec.schedule_id,
+                    "status": "REGISTERED" if created else "REPLAY",
+                    "version": record.version,
+                })
             receipt = {
                 "schema": "skeleton.mail_worker_registration_receipt.v1",
-                "status": "REGISTERED" if created else "REPLAY",
-                "schedule_id": record.spec.schedule_id,
-                "version": record.version,
+                "status": "REGISTERED",
+                "accounts_registered": len(outcomes),
+                "schedule_receipts": outcomes,
                 "public_safe": True,
                 "private_payloads_included": False,
                 "external_side_effects_executed": False,
@@ -59,7 +112,7 @@ def main() -> int:
         else:
             runtime = MailRuntime(
                 state_store=MailStateStore(args.mail_state_db),
-                providers={account.provider: _provider(account, args.provider_fixture)},
+                providers=_providers(accounts, args.provider_fixture),
                 clock=lambda: now,
             )
             config = SchedulerEngineConfig(max_dispatches_per_tick=args.max_dispatches)
@@ -101,6 +154,13 @@ def _provider(account: MailProviderAccount, fixture: Path | None) -> MailProvide
         )
     if account.provider == "static":
         return StaticMailProvider(())
+    if account.provider == "pop3":
+        # The provider implementation exists, but live credential/runtime
+        # registration is an independent protected operator gate.
+        raise MailOperationError(
+            "POP3_TRUSTED_BINDING_REQUIRED",
+            "POP3 registered credentials and operator approval required",
+        )
     raise ValueError("MAIL_PROVIDER_NOT_CONFIGURED")
 
 
