@@ -86,7 +86,10 @@ class MailRuntime:
         message_receipts: list[dict[str, Any]] = []
 
         for envelope in batch.messages:
-            message_hash = envelope.stable_message_hash()
+            message_hash = self.state_store.resolve_message_hash(
+                account_ref=account.account_ref,
+                legacy_message_hash=envelope.stable_message_hash(),
+            )
             _, should_process = self.state_store.claim_message(
                 message_hash=message_hash,
                 account_ref=account.account_ref,
