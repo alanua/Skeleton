@@ -145,15 +145,23 @@ class Pop3MailProvider:
             raise MailOperationError("POP3_AUTH_SESSION_UNAVAILABLE", "trusted session unavailable") from None
         if not callable(getattr(session, "uidl", None)) or not callable(getattr(session, "top", None)):
             raise MailOperationError("POP3_READ_ONLY_SESSION_REQUIRED", "registered TOP/UIDL session required")
-        # No session.quit() here: auth broker owns the session and its lifetime.
-        entries = self._uidls(session, account.account_ref)
-        if not entries:
-            return MailProviderBatch(account.account_ref, self.provider, (), cursor.cursor_ref)
-        refs = [ref for _, ref in entries]
-        # Cursor is a *round-robin checkpoint*, not a monotonic UIDL cutoff.
-        # POP3 additions/deletions can reorder message numbers. Existing
-        # MailRuntime/StateStore handles idempotency via stable message hashes.
-        start = ((refs.index(cursor.cursor_ref) + 1) % len(refs)) if cursor.cursor_ref in refs else 0
-        ordered = (entries[start:] + entries[:start])[:max_messages]
-        envelopes = tuple(self._message(session, number, ref) for number, ref in ordered)
-        return MailProviderBatch(account.account_ref, self.provider, envelopes, ordered[-1][1])
+        try:
+            entries = self._uidls(session, account.account_ref)
+            if not entries:
+                return MailProviderBatch(account.account_ref, self.provider, (), cursor.cursor_ref)
+            refs = [ref for _, ref in entries]
+            # Cursor is a round-robin checkpoint; POP3 indices are nonmonotonic.
+            # Existing MailStateStore handles idempotence using message hashes.
+            start = ((refs.index(cursor.cursor_ref) + 1) % len(refs)) if cursor.cursor_ref in refs else 0
+            ordered = (entries[start:] + entries[:start])[:max_messages]
+            envelopes = tuple(self._message(session, number, ref) for number, ref in ordered)
+            return MailProviderBatch(account.account_ref, self.provider, envelopes, ordered[-1][1])
+        finally:
+            # Factory-owned connection must not leak on success or exception.
+            # Close only, never issue DELE or RETR.
+            close = getattr(session, "close", None)
+            if callable(close):
+                try:
+                    close()
+                except Exception:
+                    pass
