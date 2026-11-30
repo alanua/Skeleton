@@ -114,8 +114,7 @@ class MailRegistry:
                 raise MailContractError("account_registry_mismatch")
 
     def decide(self, *, account_id: str, action: MailAction,
-               target_account_id: str | None = None,
-               approval_verified: bool = False) -> MailDecision:
+               target_account_id: str | None = None) -> MailDecision:
         if not isinstance(action, MailAction):
             return MailDecision("DENY", "UNKNOWN_ACTION")
         account = self.accounts.get(account_id)
@@ -133,8 +132,9 @@ class MailRegistry:
         if action is not MailAction.AUTH and not account.auth_verified:
             return MailDecision("DENY", "AUTH_NOT_VERIFIED")
         if action in (MailAction.SEND, MailAction.MOVE, MailAction.DELETE):
-            # Real action dispatch additionally requires an independently
-            # authenticated, one-time, resource-bound approval ticket.
-            if approval_verified is not True:
-                return MailDecision("DENY", "OPERATOR_APPROVAL_REQUIRED")
+            # Destructive or external operations are NEVER permitted by a
+            # capability query, even when the provider supports them. A
+            # separately registered action executor must atomically consume
+            # the correct one-time account/action/resource-bound grant.
+            return MailDecision("DENY", "TRUSTED_ACTION_EXECUTOR_REQUIRED", scope)
         return MailDecision("ALLOW", "NONE", scope)

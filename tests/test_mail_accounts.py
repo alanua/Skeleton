@@ -54,31 +54,34 @@ class MailAccountContractTests(unittest.TestCase):
         self.assertEqual(registry().decide(account_id="account-a", action=MailAction.DRAFT).scope, Scope.LOCAL)
 
     def test_pop3_move_unsupported(self):
-        self.assertEqual(registry().decide(account_id="account-a", action=MailAction.MOVE, approval_verified=True).reason, "PROVIDER_UNSUPPORTED")
+        self.assertEqual(registry().decide(account_id="account-a", action=MailAction.MOVE).reason, "PROVIDER_UNSUPPORTED")
 
     def test_pop3_delete_unsupported(self):
-        self.assertEqual(registry().decide(account_id="account-a", action=MailAction.DELETE, approval_verified=True).reason, "PROVIDER_UNSUPPORTED")
+        self.assertEqual(registry().decide(account_id="account-a", action=MailAction.DELETE).reason, "PROVIDER_UNSUPPORTED")
 
     def test_imap_move_requires_approval(self):
-        self.assertEqual(registry(MailProtocol.IMAP).decide(account_id="account-a", action=MailAction.MOVE).reason, "OPERATOR_APPROVAL_REQUIRED")
+        self.assertEqual(registry(MailProtocol.IMAP).decide(account_id="account-a", action=MailAction.MOVE).reason, "TRUSTED_ACTION_EXECUTOR_REQUIRED")
 
-    def test_imap_move_allowed_when_verified(self):
-        self.assertTrue(registry(MailProtocol.IMAP).decide(account_id="account-a", action=MailAction.MOVE, approval_verified=True).allowed)
+    def test_imap_move_cannot_be_authorized_by_query_boolean(self):
+        with self.assertRaises(TypeError):
+            registry(MailProtocol.IMAP).decide(account_id="account-a", action=MailAction.MOVE, approval_verified=True)
 
     def test_api_delete_requires_approval(self):
-        self.assertEqual(registry(MailProtocol.API).decide(account_id="account-a", action=MailAction.DELETE).reason, "OPERATOR_APPROVAL_REQUIRED")
+        self.assertEqual(registry(MailProtocol.API).decide(account_id="account-a", action=MailAction.DELETE).reason, "TRUSTED_ACTION_EXECUTOR_REQUIRED")
 
-    def test_api_delete_allowed_when_verified(self):
-        self.assertTrue(registry(MailProtocol.API).decide(account_id="account-a", action=MailAction.DELETE, approval_verified=True).allowed)
+    def test_api_delete_cannot_be_authorized_by_query_boolean(self):
+        with self.assertRaises(TypeError):
+            registry(MailProtocol.API).decide(account_id="account-a", action=MailAction.DELETE, approval_verified=True)
 
     def test_send_requires_approval(self):
-        self.assertEqual(registry().decide(account_id="account-a", action=MailAction.SEND).reason, "OPERATOR_APPROVAL_REQUIRED")
+        self.assertEqual(registry().decide(account_id="account-a", action=MailAction.SEND).reason, "TRUSTED_ACTION_EXECUTOR_REQUIRED")
 
-    def test_send_allowed_with_approval(self):
-        self.assertTrue(registry().decide(account_id="account-a", action=MailAction.SEND, approval_verified=True).allowed)
+    def test_send_cannot_be_authorized_by_query_boolean(self):
+        with self.assertRaises(TypeError):
+            registry().decide(account_id="account-a", action=MailAction.SEND, approval_verified=True)
 
     def test_no_outgoing(self):
-        self.assertEqual(registry(outgoing=False).decide(account_id="account-a", action=MailAction.SEND, approval_verified=True).reason, "PROVIDER_UNSUPPORTED")
+        self.assertEqual(registry(outgoing=False).decide(account_id="account-a", action=MailAction.SEND).reason, "PROVIDER_UNSUPPORTED")
 
     def test_insecure_provider(self):
         self.assertEqual(registry(tls=False).decide(account_id="account-a", action=MailAction.AUTH).reason, "PROVIDER_UNSUPPORTED")
