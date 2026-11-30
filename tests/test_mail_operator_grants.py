@@ -19,12 +19,14 @@ class MailOperatorGrantTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.now = [1000]
         self.path = Path(self.temp.name) / "grants.sqlite"
-        self.store = MailGrantStore(self.path, clock=lambda: self.now[0])
-        self.verified = lambda account, action, resource: True
+        self.proof = object()
+        self.verifier = lambda proof, account, action, resource: proof is self.proof
+        self.store = MailGrantStore(self.path, issuer_verifier=self.verifier,
+                                    clock=lambda: self.now[0])
 
     def issue(self, *, account="account-a", action="mail.auth", resource=AUTH, ttl=120):
         return self.store.issue(account_id=account, action=action,
-                                resource_digest=resource, operator_verified=self.verified,
+                                resource_digest=resource, operator_proof=self.proof,
                                 ttl_seconds=ttl)
 
     def test_issue_then_consume_auth(self):
@@ -39,7 +41,8 @@ class MailOperatorGrantTests(unittest.TestCase):
     def test_replay_rejected_after_reopen(self):
         g = self.issue()
         self.assertTrue(self.store.verify_pop3_auth(g, "account-a", "mail.auth"))
-        reopened = MailGrantStore(self.path, clock=lambda: self.now[0])
+        reopened = MailGrantStore(self.path, issuer_verifier=self.verifier,
+                                  clock=lambda: self.now[0])
         self.assertFalse(reopened.verify_pop3_auth(g, "account-a", "mail.auth"))
 
     def test_wrong_account_does_not_consume(self):
@@ -67,12 +70,19 @@ class MailOperatorGrantTests(unittest.TestCase):
     def test_missing_operator_verification(self):
         with self.assertRaises(MailGrantError):
             self.store.issue(account_id="account-a", action="mail.auth",
-                             resource_digest=AUTH, operator_verified=lambda *_: False)
+                             resource_digest=AUTH, operator_proof=object())
 
     def test_no_operator_verifier(self):
+        with self.assertRaises(TypeError):
+            MailGrantStore(self.path)
         with self.assertRaises(MailGrantError):
+            MailGrantStore(self.path, issuer_verifier=None)
+
+    def test_issue_does_not_accept_caller_chosen_verifier(self):
+        with self.assertRaises(TypeError):
             self.store.issue(account_id="account-a", action="mail.auth",
-                             resource_digest=AUTH, operator_verified=None)
+                             resource_digest=AUTH, operator_proof=object(),
+                             operator_verified=lambda *_: True)
 
     def test_bad_account_rejected(self):
         with self.assertRaises(MailGrantError):

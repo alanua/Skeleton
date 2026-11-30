@@ -36,7 +36,12 @@ class MailGrantError(ValueError):
 class MailGrantStore:
     """Atomic token consumption in private local state, never public receipts."""
 
-    def __init__(self, path: str | Path, *, clock: Callable[[], int] | None = None) -> None:
+    def __init__(self, path: str | Path, *,
+                 issuer_verifier: Callable[[object, str, str, str], bool],
+                 clock: Callable[[], int] | None = None) -> None:
+        if not callable(issuer_verifier):
+            raise MailGrantError("trusted_issuer_not_registered")
+        self._issuer_verifier = issuer_verifier
         self.path = Path(path)
         self.clock = clock or (lambda: int(time.time()))
         if self.path.is_symlink():
@@ -72,15 +77,19 @@ class MailGrantStore:
 
     def issue(
         self, *, account_id: str, action: str, resource_digest: str,
-        operator_verified: Callable[[str, str, str], bool],
+        operator_proof: object,
         ttl_seconds: int = 120,
     ) -> MailOperationGrant:
         self._validate(account_id, action, resource_digest)
         if type(ttl_seconds) is not int or not 1 <= ttl_seconds <= 600:
             raise MailGrantError("invalid_ttl")
-        # A caller-supplied callback is NOT proof of identity. The real runtime
-        # must restrict issue() to a separately authenticated operator issuer.
-        if not callable(operator_verified) or operator_verified(account_id, action, resource_digest) is not True:
+        # The caller cannot supply/replace the configured verifier. The runtime
+        # MUST construct this store only in its trusted authenticated issuer.
+        try:
+            permitted = self._issuer_verifier(operator_proof, account_id, action, resource_digest) is True
+        except Exception:
+            permitted = False
+        if not permitted:
             raise MailGrantError("operator_not_verified")
         token = secrets.token_urlsafe(32)
         digest = hashlib.sha256(token.encode("ascii")).hexdigest()
