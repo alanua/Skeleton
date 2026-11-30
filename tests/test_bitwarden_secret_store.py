@@ -126,3 +126,44 @@ def test_bws_cli_rejects_reference_mismatch_and_nonzero_exit(tmp_path: Path, mon
     )
     with pytest.raises(SecretProviderUnavailable, match="secret_get_failed"):
         store.resolve(reference, context)
+
+
+def test_mail_bws_can_select_registered_eu_vault_without_changing_default(tmp_path, monkeypatch):
+    authority, binary, _ref_file = _authority(tmp_path)
+    monkeypatch.setattr(bitwarden.shutil, "which", lambda name, *, path=None: str(binary))
+    captured = []
+
+    def fake_run(argv, **kwargs):
+        captured.append((list(argv), dict(kwargs["env"])))
+        return SimpleNamespace(
+            returncode=0,
+            stdout=json.dumps({
+                "id": "11111111-2222-3333-4444-555555555555",
+                "value": "synthetic-only",
+            }),
+            stderr="",
+        )
+
+    monkeypatch.setattr(bitwarden.subprocess, "run", fake_run)
+    context = SecretResolutionContext("mail-unit", "mail-read", "mail_poll")
+    reference = SecretReference("bitwarden", "11111111-2222-3333-4444-555555555555")
+
+    ordinary = BwsCliSecretsManagerStore.from_systemd_credentials(authority)
+    ordinary.resolve(reference, context)
+    assert "BWS_SERVER_URL" not in captured[-1][1]
+
+    mail = BwsCliSecretsManagerStore.from_systemd_credentials(
+        authority, server_url="https://vault.bitwarden.eu"
+    )
+    mail.resolve(reference, context)
+    assert captured[-1][1]["BWS_SERVER_URL"] == "https://vault.bitwarden.eu"
+    assert all("synthetic-machine-token" not in " ".join(argv) for argv, _env in captured)
+
+
+def test_mail_bws_disallows_arbitrary_vault_url(tmp_path, monkeypatch):
+    authority, binary, _ref_file = _authority(tmp_path)
+    monkeypatch.setattr(bitwarden.shutil, "which", lambda name, *, path=None: str(binary))
+    with pytest.raises(SecretProviderUnavailable, match="server_url_not_allowed"):
+        BwsCliSecretsManagerStore.from_systemd_credentials(
+            authority, server_url="https://untrusted.example"
+        )
