@@ -27,6 +27,7 @@ class Pop3TrustedConfig:
     account_id: str
     service_id: str
     hostname: str
+    registered_hostnames: frozenset[str]
     login_alias: str = "login"
     password_alias: str = "password"
     port: int = 995
@@ -36,8 +37,13 @@ class Pop3TrustedConfig:
             raise ValueError("missing_trusted_mail_identity")
         if not isinstance(self.port, int) or self.port != 995:
             raise ValueError("unsupported_pop3_port")
-        if self.hostname.strip() != self.hostname or "://" in self.hostname or "/" in self.hostname:
+        if (self.hostname.strip() != self.hostname or "://" in self.hostname
+            or "/" in self.hostname or "@" in self.hostname
+            or not self.hostname.isascii() or not self.hostname.islower()):
             raise ValueError("invalid_pop3_hostname")
+        if (not isinstance(self.registered_hostnames, frozenset)
+            or self.hostname not in self.registered_hostnames):
+            raise ValueError("pop3_host_not_registered")
 
 
 class Pop3AuthSession:
@@ -99,7 +105,7 @@ class Pop3AuthSession:
         return {f"{base}.login": self.accept_login, f"{base}.password": self.accept_password}
 
     def run(self, *, broker: CredentialBroker, grant: object) -> Pop3AuthReceipt:
-        if self._used:
+        if self._used or self._running:
             return Pop3AuthReceipt("BLOCKED", "SESSION_ALREADY_USED")
         self._used = True
         self._running = True

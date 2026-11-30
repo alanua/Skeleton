@@ -12,7 +12,7 @@ from core.service_credentials import ServiceCredentialBinding, ServiceCredential
 from integrations.mail_pop3_auth import Pop3AuthReceipt, Pop3AuthSession, Pop3TrustedConfig
 
 
-CFG = Pop3TrustedConfig("acct-a", "mail-a", "pop.ua.fm")
+CFG = Pop3TrustedConfig("acct-a", "mail-a", "pop.ua.fm", frozenset({"pop.ua.fm"}))
 CTX = SecretResolutionContext("test-machine", "test-mail", "test-auth")
 VALUES = {"ref-login": "synthetic@example.test", "ref-password": "synthetic-passphrase"}
 
@@ -173,9 +173,42 @@ class Pop3BrokerContractTests(unittest.TestCase):
         self.assertIsNone(s._login)
         self.assertIsNone(s._password)
 
+    def test_unregistered_mail_host_denied_before_credential_delivery(self):
+        with self.assertRaisesRegex(ValueError, "pop3_host_not_registered"):
+            Pop3TrustedConfig("acct-a", "mail-a", "other.example.test",
+                              frozenset({"pop.ua.fm"}))
+
+    def test_empty_trusted_host_list_denied(self):
+        with self.assertRaisesRegex(ValueError, "pop3_host_not_registered"):
+            Pop3TrustedConfig("acct-a", "mail-a", "pop.ua.fm", frozenset())
+
+    def test_url_credentials_denied(self):
+        with self.assertRaisesRegex(ValueError, "invalid_pop3_hostname"):
+            Pop3TrustedConfig("acct-a", "mail-a", "user@pop.ua.fm",
+                              frozenset({"user@pop.ua.fm"}))
+
+    def test_nested_run_does_not_consume_extra_grant_or_credentials(self):
+        attempted = []
+        session = None
+
+        def verify(grant, account_id, action_id):
+            attempted.append(session.run(broker=None, grant=grant))
+            return True
+
+        session = Pop3AuthSession(CFG, verifier=verify,
+                                  connect=lambda *_a, **_kw: (_ for _ in ()).throw(
+                                      AssertionError("unexpected POP3 connection")))
+        class BlockedBroker:
+            def use(self, **kwargs):
+                raise ValueError("synthetic blocked")
+        result = session.run(broker=BlockedBroker(), grant="synthetic-grant")
+        self.assertEqual(result.reason, "BROKER_REJECTED")
+        self.assertEqual(len(attempted), 1)
+        self.assertEqual(attempted[0].reason, "SESSION_ALREADY_USED")
+
     def test_invalid_port(self):
         with self.assertRaises(ValueError):
-            Pop3TrustedConfig("acct-a","mail-a","pop.ua.fm",port=110)
+            Pop3TrustedConfig("acct-a","mail-a","pop.ua.fm",frozenset({"pop.ua.fm"}),port=110)
 
 
 if __name__ == "__main__":
