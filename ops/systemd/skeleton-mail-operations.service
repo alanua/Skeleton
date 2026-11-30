@@ -10,7 +10,8 @@ User=agent
 Group=agent
 UMask=0077
 Environment=SKELETON_MAIL_ACCOUNT=/var/lib/skeleton/mail/account.json
-# A dedicated mail-scoped credential set. Never load Runner's token/index.
+# Operator-approved reuse of the existing Bitwarden Machine Account token.
+# Mail keeps a separate reference index, read approval, and namespace key.
 # Credential provisioning and activation are protected operator operations.
 LoadCredentialEncrypted=bitwarden-access-token:/etc/skeleton/credstore.encrypted/bitwarden-access-token.cred
 LoadCredentialEncrypted=skeleton-secret-reference-index:/etc/skeleton/credstore.encrypted/mail-secret-reference-index.cred
