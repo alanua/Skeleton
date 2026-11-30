@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import hashlib
+import json
 from pathlib import Path
 import sqlite3
 from typing import Any
@@ -48,6 +50,23 @@ class MailStateStore:
                 """
             )
         self.lifecycle.initialize()
+
+    def resolve_message_hash(self, *, account_ref: str, legacy_message_hash: str) -> str:
+        """Use account-qualified identities without replaying old account-owned mail.
+
+        Pre-migration v1 messages are keyed by envelope hash alone. Preserve the
+        original key only when its saved owner matches this account, so saved
+        lifecycle state and retry counters remain intact. Fresh messages use
+        v2 account-qualified keys, preventing cross-mailbox ID collisions.
+        """
+        legacy = self.get_message(legacy_message_hash)
+        if legacy is not None and legacy.account_ref == account_ref:
+            return legacy_message_hash
+        payload = json.dumps(
+            ["mail.message.account.v2", account_ref, legacy_message_hash],
+            ensure_ascii=True, separators=(",", ":"),
+        ).encode("utf-8")
+        return hashlib.sha256(payload).hexdigest()
 
     def get_cursor(self, account_ref: str) -> str | None:
         with self._connect() as connection:
