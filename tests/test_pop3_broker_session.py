@@ -169,6 +169,15 @@ def test_factory_requires_broker():
         f("acct:pop3-iua-primary")
 
 
+def test_failed_auth_does_not_leave_private_material():
+    factory,transport,store,destinations=make_factory(fail_auth=True)
+    with pytest.raises(RegisteredPop3SessionError,match="AUTH_FAILED"):
+        factory("acct:pop3-iua-primary")
+    assert factory._login is None
+    assert factory._password is None
+    assert factory._active is False
+
+
 def test_broker_cannot_be_rebound():
     factory,transport,store,destinations=make_factory()
     with pytest.raises(RegisteredPop3SessionError,match="BROKER_BINDING_REJECTED"):

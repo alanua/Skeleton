@@ -139,6 +139,18 @@ def test_large_headers_rejected():
         p.poll(account(), MailProviderCursor("acct:pop3-1"), max_messages=2)
 
 
+def test_bad_session_always_closed():
+    class BadSession:
+        def __init__(self): self.closed = False
+        def close(self): self.closed = True
+    session=BadSession()
+    p=Pop3MailProvider(session_factory=lambda _ref: session,
+                       allowed_account_refs=frozenset({"acct:pop3-1"}), namespace_key=KEY)
+    with pytest.raises(MailOperationError,match="registered TOP/UIDL"):
+        p.poll(account(),MailProviderCursor("acct:pop3-1"),max_messages=1)
+    assert session.closed is True
+
+
 def test_missing_session():
     p=Pop3MailProvider(session_factory=lambda ref: None,
                        allowed_account_refs=frozenset({"acct:pop3-1"}), namespace_key=KEY)

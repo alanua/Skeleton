@@ -143,9 +143,9 @@ class Pop3MailProvider:
             session = self._factory(account.account_ref)
         except Exception:
             raise MailOperationError("POP3_AUTH_SESSION_UNAVAILABLE", "trusted session unavailable") from None
-        if not callable(getattr(session, "uidl", None)) or not callable(getattr(session, "top", None)):
-            raise MailOperationError("POP3_READ_ONLY_SESSION_REQUIRED", "registered TOP/UIDL session required")
         try:
+            if not callable(getattr(session, "uidl", None)) or not callable(getattr(session, "top", None)):
+                raise MailOperationError("POP3_READ_ONLY_SESSION_REQUIRED", "registered TOP/UIDL session required")
             entries = self._uidls(session, account.account_ref)
             if not entries:
                 return MailProviderBatch(account.account_ref, self.provider, (), cursor.cursor_ref)
