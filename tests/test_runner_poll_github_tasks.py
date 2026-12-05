@@ -3940,6 +3940,117 @@ def test_cross_project_publication_failure_keeps_changed_worktree(
     notify.assert_called_once_with(13, "BLOCKED", mock.ANY)
 
 
+def _media_external_codegen_issue(
+    issue_number: int,
+    expected_output: str,
+) -> dict[str, object]:
+    return {
+        "number": issue_number,
+        "title": "Media synthetic regression task",
+        "body": "\n".join(
+            (
+                "Selected Project: skeleton_media",
+                "Selected Repository: alanua/skeleton-media",
+                "Base: main",
+                "Base SHA: " + "a" * 40,
+                "Allowed Files:",
+                "- tests/test_media_regression.py",
+                f"Expected Output: {expected_output}",
+                "",
+                "```task",
+                "Add only public-safe synthetic regression coverage.",
+                "```",
+            )
+        ),
+        "comments": [],
+    }
+
+
+def test_media_93_unpublished_changed_worktree_is_retained_when_publication_not_selected(
+    tmp_path: Path,
+) -> None:
+    issue_path = tmp_path / "skeleton-media" / "issue-alanua-skeleton-media-93"
+    issue = _media_external_codegen_issue(
+        93,
+        "public-safe synthetic tests with exact red/green validation evidence",
+    )
+
+    with mock.patch.object(runner, "set_issue_label"), mock.patch.object(
+        runner, "verify_target_repository_checkout", return_value=None
+    ), mock.patch.object(
+        runner,
+        "prepare_target_repository_issue_worktree",
+        return_value=(0, "ready", issue_path),
+    ), mock.patch.object(
+        runner, "cleanup_runtime_artifacts"
+    ), mock.patch.object(
+        runner, "run_codex_task", return_value=(0, "RESULT: DONE")
+    ), mock.patch.object(
+        runner, "changed_files", return_value=["tests/test_media_regression.py"]
+    ), mock.patch.object(
+        runner, "local_worktree_recovery_diff", return_value="Local worktree git diff: bounded"
+    ), mock.patch.object(
+        runner, "publish_target_project_issue_worktree_pr"
+    ) as publish, mock.patch.object(
+        runner, "cleanup_target_repository_issue_worktree"
+    ) as cleanup, mock.patch.object(
+        runner, "post_issue_comment"
+    ), mock.patch.object(
+        runner, "notify_task_finished"
+    ), mock.patch.object(
+        runner, "record_runner_task_picked_up", return_value=None
+    ), mock.patch.object(
+        runner, "record_runner_executor_result", return_value=None
+    ):
+        runner.process_issue(
+            issue, workdir=str(tmp_path), source_repository="alanua/skeleton-media"
+        )
+
+    publish.assert_not_called()
+    cleanup.assert_not_called()
+
+
+def test_media_94_changed_worktree_cleanup_fails_closed_without_publication_receipt(
+    tmp_path: Path,
+) -> None:
+    issue_path = tmp_path / "skeleton-media" / "issue-alanua-skeleton-media-94"
+    issue = _media_external_codegen_issue(94, "one protected draft PR")
+
+    with mock.patch.object(runner, "set_issue_label"), mock.patch.object(
+        runner, "verify_target_repository_checkout", return_value=None
+    ), mock.patch.object(
+        runner,
+        "prepare_target_repository_issue_worktree",
+        return_value=(0, "ready", issue_path),
+    ), mock.patch.object(
+        runner, "cleanup_runtime_artifacts"
+    ), mock.patch.object(
+        runner, "run_codex_task", return_value=(0, "RESULT: DONE")
+    ), mock.patch.object(
+        runner, "changed_files", return_value=["tests/test_media_regression.py"]
+    ), mock.patch.object(
+        runner,
+        "publish_local_target_worktree_result",
+        return_value=("DONE: synthetic finalizer omitted publication receipt", True),
+    ) as publish, mock.patch.object(
+        runner, "cleanup_target_repository_issue_worktree"
+    ) as cleanup, mock.patch.object(
+        runner, "post_issue_comment"
+    ), mock.patch.object(
+        runner, "notify_task_finished"
+    ), mock.patch.object(
+        runner, "record_runner_task_picked_up", return_value=None
+    ), mock.patch.object(
+        runner, "record_runner_executor_result", return_value=None
+    ):
+        runner.process_issue(
+            issue, workdir=str(tmp_path), source_repository="alanua/skeleton-media"
+        )
+
+    publish.assert_called_once()
+    cleanup.assert_not_called()
+
+
 def test_codegen_blocked_completion_invokes_replenishment_after_terminal_label(
     tmp_path: Path,
 ) -> None:
@@ -7449,6 +7560,8 @@ def test_universal_runner_enforce_allowed_dispatches_once_via_registry(
     ), mock.patch.object(
         runner, "run_codex_task"
     ) as codex, mock.patch.object(
+        runner, "changed_files", return_value=[]
+    ), mock.patch.object(
         runner, "finalize_local_worktree_success", return_value="DONE report"
     ) as finalize, mock.patch.object(
         runner, "cleanup_target_repository_issue_worktree", return_value=(0, "")
@@ -9186,6 +9299,8 @@ def test_process_issue_runs_target_project_bauclock_in_local_worktree(
     ), mock.patch.object(
         runner, "run_codex_task", return_value=(0, "codex output")
     ) as run_codex, mock.patch.object(
+        runner, "changed_files", return_value=[]
+    ), mock.patch.object(
         runner, "finalize_success"
     ) as finalize_success, mock.patch.object(
         runner, "finalize_local_worktree_success", return_value="DONE local report"
@@ -9236,6 +9351,8 @@ def test_process_issue_runs_target_project_lavalamp_when_project_tree_enables_wo
     ), mock.patch.object(
         runner, "run_codex_task", return_value=(0, "codex output")
     ) as run_codex, mock.patch.object(
+        runner, "changed_files", return_value=[]
+    ), mock.patch.object(
         runner, "finalize_local_worktree_success", return_value="DONE local report"
     ), mock.patch.object(
         runner, "cleanup_target_repository_issue_worktree", return_value=(0, "")
@@ -9572,6 +9689,8 @@ def test_process_issue_runs_non_skeleton_codex_worktree_mode_locally(
     ), mock.patch.object(
         runner, "run_codex_task", return_value=(0, "codex output")
     ) as run_codex, mock.patch.object(
+        runner, "changed_files", return_value=[]
+    ), mock.patch.object(
         runner, "finalize_local_worktree_success", return_value="DONE local report"
     ) as finalize_local, mock.patch.object(
         runner, "cleanup_target_repository_issue_worktree", return_value=(0, "")
