@@ -7789,6 +7789,31 @@ def _codegen_requires_target_publication(issue_body: str) -> bool:
     return any(term in f" {haystack} " for term in durable_terms)
 
 
+def _target_publication_done_receipt(report: str) -> bool:
+    return (
+        runner_report_status(report) == "DONE"
+        and "target_publication=done" in report.splitlines()
+    )
+
+
+def _local_target_worktree_cleanup_allowed(
+    *,
+    changed_before_finalization: bool,
+    finalized_cleanup_allowed: bool,
+    report: str,
+) -> bool:
+    """Keep unpublished external changes even if finalization chose cleanup.
+
+    Publication selection and workspace retention are deliberately independent:
+    a missed publication decision must never turn into deletion of useful work.
+    """
+    if not finalized_cleanup_allowed:
+        return False
+    if not changed_before_finalization:
+        return True
+    return _target_publication_done_receipt(report)
+
+
 def publish_local_target_worktree_result(
     *,
     issue_number: int,
@@ -24535,6 +24560,9 @@ def _process_issue_in_current_queue_context(
             return
 
         cleanup_issue_workspace_after_finalize = True
+        local_target_changed_before_finalize = (
+            bool(changed_files(issue_workdir)) if local_target_worktree else False
+        )
         if local_target_worktree and runner_task is not None:
             if _codegen_requires_target_publication(issue_body):
                 finalized_report, cleanup_issue_workspace_after_finalize = (
@@ -24563,7 +24591,15 @@ def _process_issue_in_current_queue_context(
             finalized_report = finalize_success(issue, issue_workdir, codex_output)
         report = report_runner_lane(finalized_report, runner_task)
         cleanup_runtime_artifacts(issue_workdir)
-        if target_project_recovery_worktree and "target_publication=done" not in report:
+        if local_target_worktree:
+            cleanup_issue_workspace_after_finalize = (
+                _local_target_worktree_cleanup_allowed(
+                    changed_before_finalization=local_target_changed_before_finalize,
+                    finalized_cleanup_allowed=cleanup_issue_workspace_after_finalize,
+                    report=report,
+                )
+            )
+        if target_project_recovery_worktree and not _target_publication_done_receipt(report):
             cleanup_issue_workspace_after_finalize = False
         if cleanup_issue_workspace_after_finalize:
             if local_target_worktree:
