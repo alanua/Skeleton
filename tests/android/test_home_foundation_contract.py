@@ -34,8 +34,8 @@ def test_package_identity_label_compose_and_main_entry_are_current() -> None:
 
     assert 'namespace = "com.skeleton.home"' in gradle
     assert 'applicationId = "com.skeleton.home"' in gradle
-    assert re.search(r"versionCode\s*=\s*155\b", gradle)
-    assert 'versionName = "1.4.39"' in gradle
+    assert re.findall(r"^\s*versionCode\s*=\s*(.+)$", gradle, re.MULTILINE) == ["160"]
+    assert re.findall(r"^\s*versionName\s*=\s*(.+)$", gradle, re.MULTILINE) == ['"1.4.44"']
     assert "buildFeatures { compose = true; buildConfig = true }" in gradle
     assert "androidx.activity:activity-compose" in gradle
 
@@ -237,7 +237,7 @@ def test_home_header_keeps_capture_and_hyperion_on_home_and_video() -> None:
     assert 'if(hyperion)"lightbulb-on-outline" else "lightbulb-outline"' in header_body
 
     for signature in [
-        "private fun VideoScreen(api:HomeApi,active:Boolean,selectionRevision:Int,endpointId:String",
+        "private fun VideoScreen(api:HomeApi,active:Boolean,historyRevision:Int,selectionRevision:Int,endpointId:String",
         "private fun FamilyScannerScreen(api:HomeApi,active:Boolean,endpointId:String",
         "private fun HomeEdgeScreen(api:HomeApi,endpointId:String",
         "private fun DevicesScreen(api:HomeApi,active:Boolean,endpointId:String",
@@ -245,8 +245,14 @@ def test_home_header_keeps_capture_and_hyperion_on_home_and_video() -> None:
     ]:
         assert signature in main
 
-    assert 'Header(ui("Відео"),api.server!=null,endpoint.endpointId,endpoints,onEndpoint,onMenu' in main
-    assert 'captureCharged=captureCharged,captureEnabled=captureEnabled,onCapture={capturePress()},hyperion=hyperion,onHyperion={onHyperion(!hyperion)}' in main
+    assert (
+        "VideoScreen(api, tab==1&&!historyEditor, historyRevision, videoSelectionRevision, "
+        "endpointId, mediaEndpoints, ::selectMediaEndpoint"
+    ) in main
+    video_screen = main.split("private fun VideoScreen", 1)[1].split("\n}", 1)[0]
+    assert "val endpoint=endpointById(endpoints,endpointId)" in video_screen
+    assert 'Header(ui("Відео"),api.server!=null,endpoint.endpointId,endpoints,onEndpoint,onMenu' in video_screen
+    assert 'captureCharged=captureCharged,captureEnabled=captureEnabled,onCapture={capturePress()},hyperion=hyperion,onHyperion={onHyperion(!hyperion)}' in video_screen
     assert 'Header(ui("Сканувати")' in main
     assert 'Header("Home Edge"' in main
     assert 'Header(ui("Пристрої")' not in main

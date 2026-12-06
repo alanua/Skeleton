@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 
@@ -12,11 +13,11 @@ def _source() -> str:
     return MAIN_ACTIVITY.read_text(encoding="utf-8")
 
 
-def test_home_release_metadata_is_1_4_39_155() -> None:
+def test_home_release_metadata_is_1_4_44_160() -> None:
     text = BUILD_GRADLE.read_text(encoding="utf-8")
 
-    assert "versionCode = 155" in text
-    assert 'versionName = "1.4.39"' in text
+    assert re.findall(r"^\s*versionCode\s*=\s*(.+)$", text, re.MULTILINE) == ["160"]
+    assert re.findall(r"^\s*versionName\s*=\s*(.+)$", text, re.MULTILINE) == ['"1.4.44"']
 
 
 def test_home_media_volume_and_mute_are_endpoint_isolated() -> None:
@@ -73,6 +74,9 @@ def test_home_video_selection_and_history_are_canonical_endpoint_scoped() -> Non
     text = _source()
 
     assert 'endpointVideoSelection(api,endpoint.endpointId)' in text
+    selection_reader = text.split("private suspend fun endpointVideoSelection(", 1)[1].split("\n    }", 1)[0]
+    assert 'api.get(endpointPath(endpointId,"/video/selection"))' in selection_reader
+    assert 'api.get("/api/video/selection?endpoint_id=${Uri.encode(endpointId)}")' in selection_reader
     assert 'api.get("/api/video/selection")' not in text
     assert 'api.put(endpointPath(endpoint.endpointId,"/video/selection"),selBody)' in text
     assert 'api.put("/api/video/selection",selBody)' not in text
@@ -80,19 +84,36 @@ def test_home_video_selection_and_history_are_canonical_endpoint_scoped() -> Non
     assert 'internal fun savedVideoHistoryPath():String="/api/video/history"' in text
     assert 'internal fun historyKey(item:JSONObject):String=item.cleanText("history_key",item.cleanText("content_key",item.cleanText("history_id")))' in text
     assert 'private fun mediaHistoryDeletePath(endpointId:String,item:JSONObject):String="/api/media/history/${Uri.encode(historyKey(item))}?endpoint=${Uri.encode(endpointId)}"' in text
-    assert "canonicalHistoryItems(api.get(mediaHistoryPath(endpointId)).optJSONArray" in text
-    assert "setEndpointHistory(historyItemsAfterRead(history,saved?.getOrNull(),watched.getOrNull(),true,savedHistory))" in text
-    assert "watchedHistoryForSavedLibrary(savedBase,it)" in text
-    assert "saved?.getOrNull()?.let{setEndpointSavedHistory(canonicalHistoryItems(it))}" in text
-    assert 'val ok=if(endpoint.adapterKind=="home_edge_tv")saved?.isSuccess==true else watched.isSuccess' in text
-    assert 'saved?.isSuccess==true||watched.isSuccess' not in text
-    assert "val historyByEndpoint=remember{mutableStateMapOf<String,List<JSONObject>>()}" in text
-    assert "val savedHistoryByEndpoint=remember{mutableStateMapOf<String,List<JSONObject>>()}" in text
+    catalog_reader = text.split("private suspend fun savedVideoHistoryItemsWithRetry(", 1)[1].split("\n}", 1)[0]
+    assert 'api.get(savedVideoHistoryPath()).optJSONArray("items")?.objects().orEmpty()' in catalog_reader
+
+    video_screen = text.split("private fun VideoScreen(", 1)[1].split("\n}", 1)[0]
+    loader = video_screen.split("suspend fun loadHistoryForEndpoint():Boolean{", 1)[1].split("\n    }", 1)[0]
+    assert "val saved=runCatching{savedVideoHistoryItemsWithRetry(api)}" in loader
+    assert 'val watched=runCatching{api.get(mediaHistoryPath(endpoint.endpointId)).optJSONArray("items")?.objects().orEmpty()}' in loader
+    assert "if(saved.isSuccess){\n            val catalog=canonicalHistoryItems(saved.getOrThrow())" in loader
+    assert "setEndpointSavedHistory(catalog)" in loader
+    assert 'setEndpointHistory(historyItemsAfterRead(history,catalog,watched.getOrNull(),endpoint.adapterKind=="home_edge_tv"))' in loader
+    assert 'setEndpointHistoryError(saved.exceptionOrNull()?.message?' in loader
+    assert loader.strip().endswith("return saved.isSuccess")
+    assert "val historyByEndpoint=remember{mutableStateMapOf<String,List<JSONObject>>()}" in video_screen
+    assert "val savedHistoryByEndpoint=remember{mutableStateMapOf<String,List<JSONObject>>()}" in video_screen
+    assert "history=items;historyByEndpoint[endpoint.endpointId]=items" in video_screen
+    assert "savedHistory=items;savedHistoryByEndpoint[endpoint.endpointId]=items" in video_screen
+
+    merge = text.split("internal fun historyItemsAfterRead(", 1)[1].split("\n}", 1)[0]
+    assert "savedLibrary?.let(::canonicalHistoryItems) ?: previousSavedLibrary?.let(::canonicalHistoryItems) ?: return previous" in merge
+    assert "watchedHistory?.let{watchedHistoryForSavedLibrary(savedBase,it)}.orEmpty()" in merge
+    assert "return canonicalHistoryItems(mergedHistoryItems(savedBase,watchedBase))" in merge
     assert "historyEpisodeLabel(item)" in text
-    assert 'api.get(savedVideoHistoryPath())' in text
-    assert 'api.get(mediaHistoryPath(endpointId))' in text
-    assert 'api.get(mediaHistoryPath(endpoint.endpointId))' in text
-    assert 'api.delete(mediaHistoryDeletePath(endpointId,item))' in text
+    editor = text.split("private fun HistoryEditorDialog(", 1)[1].split("\n}", 1)[0]
+    assert "canonicalHistoryItems(savedVideoHistoryItemsWithRetry(api))" in editor
+    assert "LaunchedEffect(api.server,endpointId){reload()}" in editor
+    assert 'internal fun canonicalVideoHistoryDeletePath(item:JSONObject):String="/api/video/history/${Uri.encode(historyKey(item))}"' in text
+    assert "api.delete(canonicalVideoHistoryDeletePath(item))" in editor
+    assert "mediaHistoryPath(" not in editor
+    assert "mediaHistoryDeletePath(" not in editor
+    assert 'api.post("/api/video/history/open",savedHistoryOpenBody(endpoint.endpointId,item,seasonHint))' in video_screen
     assert 'val preferred=historyPreferredSelection(endpoint.endpointId,item)' in text
     assert 'confirmEndpointSelection(preferred)' in text
     assert 'val confirmed=confirmedVideoSelectionFromPut(endpoint.endpointId,ack)' in text
@@ -120,7 +141,6 @@ def test_home_video_selection_and_history_are_canonical_endpoint_scoped() -> Non
     assert '"/history/open"' not in text
     assert 'endpointPath(endpointId,"/video/history")' not in text
     assert 'endpointPath(endpoint.endpointId,"/video/history")' not in text
-    assert "LaunchedEffect(api.server,endpointId){reload()}" in text
 
 
 
