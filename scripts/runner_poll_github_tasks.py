@@ -7451,14 +7451,60 @@ def _inferred_single_task_allowed_file(body: str) -> frozenset[str]:
     return frozenset((value[0],))
 
 
+def _validated_codegen_task_spec(body: str) -> tuple[Mapping[str, Any] | None, str | None]:
+    task_fields = _shadow_task_block_mapping(body)
+    if not task_fields:
+        return None, None
+    if task_fields.get("schema") != "skeleton.runner_task.v1":
+        return None, None
+    if task_fields.get("task_kind") not in {"code_edit", "code_generation"}:
+        return None, "invalid_task_spec"
+    return task_fields, None
+
+
+def _task_spec_allowed_files(
+    task_fields: Mapping[str, Any],
+) -> tuple[frozenset[str], str | None]:
+    value = task_fields.get("allowed_files")
+    if value is None:
+        return frozenset(), "missing_allowed_files"
+    if not isinstance(value, list) or not value:
+        return frozenset(), "invalid_allowed_files"
+    if any(
+        not isinstance(path, str) or not _safe_issue_publish_file_path(path)
+        for path in value
+    ):
+        return frozenset(), "invalid_allowed_files"
+    if len(set(value)) != len(value):
+        return frozenset(), "invalid_allowed_files"
+    return frozenset(value), None
+
+
 def _codegen_publish_allowed_files(body: str) -> tuple[frozenset[str], str | None]:
-    allowed_files, reason = _issue_publish_allowed_files(_metadata_before_task(body))
-    if reason != "missing_allowed_files":
-        return allowed_files, reason
+    metadata_files, metadata_reason = _issue_publish_allowed_files(
+        _metadata_before_task(body)
+    )
+    task_spec, task_reason = _validated_codegen_task_spec(body)
+    if task_reason is not None:
+        return frozenset(), task_reason
+    task_files: frozenset[str] = frozenset()
+    task_files_reason = "missing_allowed_files"
+    if task_spec is not None:
+        task_files, task_files_reason = _task_spec_allowed_files(task_spec)
+        if task_files_reason not in {None, "missing_allowed_files"}:
+            return frozenset(), task_files_reason
+    if metadata_reason not in {None, "missing_allowed_files"}:
+        return frozenset(), metadata_reason
+    if metadata_reason is None and task_files_reason is None:
+        if metadata_files != task_files:
+            return frozenset(), "conflicting_allowed_files"
+        return metadata_files, None
+    if metadata_reason is None:
+        return metadata_files, None
+    if task_files_reason is None:
+        return task_files, None
     inferred = _inferred_single_task_allowed_file(body)
-    if inferred:
-        return inferred, None
-    return allowed_files, reason
+    return (inferred, None) if inferred else (frozenset(), "missing_allowed_files")
 
 
 def _codegen_existing_pr_publish_preflight(
@@ -7674,6 +7720,25 @@ def finalize_local_worktree_success(
 
 def _codegen_explicit_no_code_gap_proven(issue_body: str, codex_output: str) -> bool:
     expected_output = _expected_output_value(issue_body)
+    task_spec, task_reason = _validated_codegen_task_spec(issue_body)
+    if task_reason is not None:
+        return False
+    task_expected_output = (
+        task_spec.get("expected_output") if task_spec is not None else None
+    )
+    if expected_output is None:
+        expected_output = task_expected_output
+    elif task_expected_output is not None:
+        legacy_items = expected_output if isinstance(expected_output, list) else [expected_output]
+        task_items = (
+            task_expected_output
+            if isinstance(task_expected_output, list)
+            else [task_expected_output]
+        )
+        if [str(item).strip() for item in legacy_items] != [
+            str(item).strip() for item in task_items
+        ]:
+            return False
     if isinstance(expected_output, str):
         expected_output_items = tuple(
             item.strip() for item in re.split(r"[\n,;]+", expected_output)
@@ -7770,11 +7835,42 @@ def _target_project_publication_existing_pr_metadata(issue_body: str) -> list[st
 
 
 def _codegen_requires_target_publication(issue_body: str) -> bool:
-    expected_output = _expected_output_value(issue_body)
-    if isinstance(expected_output, list):
-        expected_text = " ".join(str(item) for item in expected_output)
-    else:
-        expected_text = str(expected_output or "")
+    required, _reason = _codegen_target_publication_intent(issue_body)
+    return required
+
+
+def _codegen_target_publication_intent(issue_body: str) -> tuple[bool, str | None]:
+    legacy_output = _expected_output_value(issue_body)
+    task_spec, task_reason = _validated_codegen_task_spec(issue_body)
+    if task_reason is not None:
+        return False, task_reason
+    task_output = task_spec.get("expected_output") if task_spec is not None else None
+    values = [value for value in (legacy_output, task_output) if value is not None]
+    if not values:
+        return False, "publication_intent_missing"
+
+    normalized_values: list[str] = []
+    for value in values:
+        validation = expected_output_validation(value)
+        if not validation.accepted:
+            return False, f"publication_intent_{validation.reason}"
+        items = value if isinstance(value, list) else [value]
+        normalized_values.append(" ".join(str(item).strip() for item in items).lower())
+    if len(set(normalized_values)) > 1:
+        return False, "publication_intent_conflict"
+    expected_text = normalized_values[0]
+    negative_terms = (
+        "no pr",
+        "no pull request",
+        "without a pr",
+        "without pull request",
+        "do not push",
+        "must not push",
+        "no repository changes",
+        "no code changes",
+    )
+    if any(term in expected_text for term in negative_terms):
+        return False, "publication_intent_negative"
     haystack = expected_text.lower()
     durable_terms = (
         "draft pr",
@@ -7786,7 +7882,42 @@ def _codegen_requires_target_publication(issue_body: str) -> bool:
         "repo edits",
         "changed allowlisted target files",
     )
-    return any(term in f" {haystack} " for term in durable_terms)
+    if any(term in f" {haystack} " for term in durable_terms):
+        return True, None
+    return False, "publication_intent_ambiguous"
+
+
+def _target_publication_receipt_reason(
+    report: str, runner_task: RunnerTask
+) -> str | None:
+    if maintenance_report_status(report) != "DONE":
+        return "publication_not_done"
+    fields: dict[str, str] = {}
+    for line in report.splitlines():
+        match = re.fullmatch(r"(?P<key>[a-z][a-z0-9_]*)=(?P<value>[^\r\n]+)", line.strip())
+        if match is not None:
+            fields[match.group("key")] = match.group("value").strip()
+    if fields.get("repository") != runner_task.target_repository:
+        return "publication_receipt_repository_mismatch"
+    expected_base = runner_task.base or "main"
+    if fields.get("verified_base_branch") != expected_base:
+        return "publication_receipt_base_branch_missing"
+    if runner_task.base_sha is not None and fields.get("verified_base_sha") != runner_task.base_sha:
+        return "publication_receipt_base_sha_mismatch"
+    head_sha = fields.get("pushed_head_sha", "")
+    if _HEAD_SHA_RE.fullmatch(head_sha) is None:
+        return "publication_receipt_head_sha_missing"
+    pr_url = fields.get("draft_pr_url", "")
+    expected_prefix = f"https://github.com/{runner_task.target_repository}/pull/"
+    if not pr_url.startswith(expected_prefix) or not pr_url[len(expected_prefix) :].isdigit():
+        return "publication_receipt_pr_url_invalid"
+    if fields.get("draft_pr") != "true":
+        return "publication_receipt_draft_status_missing"
+    if fields.get("step") == "post_push_read_pr_metadata status=done":
+        return None
+    if "step=post_push_read_pr_metadata status=done" not in report.splitlines():
+        return "publication_receipt_pr_verification_missing"
+    return None
 
 
 def publish_local_target_worktree_result(
@@ -7805,6 +7936,21 @@ def publish_local_target_worktree_result(
         return (
             "BLOCKED: Runner detected NO_PROGRESS for a cross-project codegen task.\n\n"
             "reason=NO_PROGRESS_ZERO_TARGET_CHANGES\n"
+            f"source_repository={source_repository}\n"
+            f"source_issue={issue_number}\n"
+            f"target_repository={runner_task.target_repository}\n"
+            "target_publication=not_started\n"
+            "issue_state=publication_not_terminal\n"
+            + issue_workspace_review_note(issue_workdir)
+            + f"\n\nCodex output:\n```\n{codex_output.strip()}\n```",
+            False,
+        )
+
+    publication_required, intent_reason = _codegen_target_publication_intent(issue_body)
+    if not publication_required:
+        return (
+            "BLOCKED: Changed target-project work lacks unambiguous publication intent.\n\n"
+            f"reason={intent_reason or 'publication_intent_ambiguous'}\n"
             f"source_repository={source_repository}\n"
             f"source_issue={issue_number}\n"
             f"target_repository={runner_task.target_repository}\n"
@@ -7839,12 +7985,14 @@ def publish_local_target_worktree_result(
         )
 
     publish_report = publish_target_project_issue_worktree_pr(publish_body)
-    if maintenance_report_status(publish_report) != "DONE":
+    receipt_reason = _target_publication_receipt_reason(publish_report, runner_task)
+    if receipt_reason is not None:
         return (
             "BLOCKED: Target-project publication is pending or failed.\n\n"
             f"source_repository={source_repository}\n"
             f"source_issue={issue_number}\n"
             f"target_repository={runner_task.target_repository}\n"
+            f"reason={receipt_reason}\n"
             "target_publication=not_done\n"
             "issue_state=publication_not_terminal\n\n"
             "Target publication report:\n"
@@ -24536,21 +24684,16 @@ def _process_issue_in_current_queue_context(
 
         cleanup_issue_workspace_after_finalize = True
         if local_target_worktree and runner_task is not None:
-            if _codegen_requires_target_publication(issue_body):
-                finalized_report, cleanup_issue_workspace_after_finalize = (
-                    publish_local_target_worktree_result(
-                        issue_number=issue_number,
-                        issue_body=issue_body,
-                        issue_workdir=issue_workdir,
-                        codex_output=codex_output,
-                        runner_task=runner_task,
-                        source_repository=source_repository,
-                    )
+            finalized_report, cleanup_issue_workspace_after_finalize = (
+                publish_local_target_worktree_result(
+                    issue_number=issue_number,
+                    issue_body=issue_body,
+                    issue_workdir=issue_workdir,
+                    codex_output=codex_output,
+                    runner_task=runner_task,
+                    source_repository=source_repository,
                 )
-            else:
-                finalized_report = finalize_local_worktree_success(
-                    issue_workdir, codex_output, runner_task
-                )
+            )
         elif existing_pr_worktree_request is not None:
             finalized_report = finalize_existing_pr_success(
                 issue,

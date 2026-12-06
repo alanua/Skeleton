@@ -3570,7 +3570,12 @@ def test_cross_project_changed_worktree_publishes_before_cleanup(tmp_path: Path)
         return (
             "DONE: Runner host maintenance task completed.\n"
             "maintenance_task_id=publish_target_project_issue_worktree_pr\n"
+            "target_project=lavalamp\n"
             "repository=alanua/Lavalamp\n"
+            "base_branch=main\n"
+            "draft_pr=true\n"
+            "verified_base_branch=main\n"
+            "verified_base_sha=" + "a" * 40 + "\n"
             "draft_pr_url=https://github.com/alanua/Lavalamp/pull/44\n"
             "pushed_head_sha=" + "b" * 40 + "\n"
             "step=post_push_read_pr_metadata status=done\n"
@@ -3638,7 +3643,13 @@ def test_retained_dirty_wrong_base_recovery_cleanup_uses_path_after_publication(
             "DONE: Runner host maintenance task completed.\n"
             "maintenance_task_id=publish_target_project_issue_worktree_pr\n"
             "repository=alanua/Lavalamp\n"
+            "base_branch=main\n"
+            "draft_pr=true\n"
+            "verified_base_branch=main\n"
+            "verified_base_sha=" + "a" * 40 + "\n"
             "draft_pr_url=https://github.com/alanua/Lavalamp/pull/44\n"
+            "pushed_head_sha=" + "b" * 40 + "\n"
+            "step=post_push_read_pr_metadata status=done\n"
             "success_criteria=met"
         )
 
@@ -3938,6 +3949,136 @@ def test_cross_project_publication_failure_keeps_changed_worktree(
     cleanup.assert_not_called()
     labels.assert_any_call(13, runner.LABEL_RUNNING, runner.LABEL_BLOCKED)
     notify.assert_called_once_with(13, "BLOCKED", mock.ANY)
+
+
+def _public_external_task_spec_body(
+    *, repository: str, expected_output: tuple[str, ...], legacy_expected: str | None = None
+) -> str:
+    prefix = f"Expected Output: {legacy_expected}\n\n" if legacy_expected else ""
+    return prefix + "\n".join(
+        (
+            "```task",
+            "schema: skeleton.runner_task.v1",
+            f"repo: {repository}",
+            "base: main",
+            f"base_sha: {'a' * 40}",
+            "task_kind: code_edit",
+            "allowed_files:",
+            "  - src/delivery.py",
+            "  - tests/test_delivery.py",
+            "payload:",
+            "  operation: complete_external_delivery",
+            "expected_output:",
+            *(f"  - {item}" for item in expected_output),
+            "```",
+        )
+    )
+
+
+@pytest.mark.parametrize(
+    ("issue_number", "repository", "expected_output", "legacy_expected", "done", "reason"),
+    (
+        pytest.param(
+            93,
+            "alanua/skeleton-media",
+            ("one protected draft PR",),
+            None,
+            True,
+            None,
+            id="media-93-fenced-task-spec-publishes",
+        ),
+        pytest.param(
+            94,
+            "alanua/skeleton-media",
+            ("local inspection report only; do not push",),
+            None,
+            False,
+            "publication_intent_negative",
+            id="media-94-negative-intent-retained",
+        ),
+        pytest.param(
+            88,
+            "alanua/DIOS",
+            ("local inspection report only",),
+            "one protected draft PR",
+            False,
+            "publication_intent_conflict",
+            id="dios-88-conflicting-publication-intent-retained",
+        ),
+    ),
+)
+def test_public_external_issue_shapes_bind_status_and_cleanup_to_verified_delivery(
+    tmp_path: Path,
+    issue_number: int,
+    repository: str,
+    expected_output: tuple[str, ...],
+    legacy_expected: str | None,
+    done: bool,
+    reason: str | None,
+) -> None:
+    issue_path = tmp_path / runner._source_issue_slug(issue_number, repository)
+    body = _public_external_task_spec_body(
+        repository=repository,
+        expected_output=expected_output,
+        legacy_expected=legacy_expected,
+    )
+    issue = {"number": issue_number, "title": "External delivery", "body": body, "comments": []}
+    project = "skeleton_media" if repository.endswith("skeleton-media") else "dios"
+    receipt = (
+        "DONE: Runner host maintenance task completed.\n"
+        "maintenance_task_id=publish_target_project_issue_worktree_pr\n"
+        f"target_project={project}\n"
+        f"repository={repository}\n"
+        "base_branch=main\n"
+        "draft_pr=true\n"
+        "verified_base_branch=main\n"
+        f"verified_base_sha={'a' * 40}\n"
+        f"draft_pr_url=https://github.com/{repository}/pull/7\n"
+        f"pushed_head_sha={'b' * 40}\n"
+        "step=post_push_read_pr_metadata status=done\n"
+        "success_criteria=met"
+    )
+
+    with mock.patch.object(runner, "set_issue_label") as labels, mock.patch.object(
+        runner, "verify_target_repository_checkout", return_value=None
+    ), mock.patch.object(
+        runner, "target_repository_issue_worktree_path", return_value=issue_path
+    ), mock.patch.object(
+        runner, "prepare_target_repository_issue_worktree", return_value=(0, "ready", issue_path)
+    ), mock.patch.object(runner, "cleanup_runtime_artifacts"), mock.patch.object(
+        runner, "run_codex_task", return_value=(0, "RESULT: DONE")
+    ), mock.patch.object(
+        runner, "changed_files", return_value=["src/delivery.py", "tests/test_delivery.py"]
+    ), mock.patch.object(
+        runner, "local_worktree_recovery_diff", return_value="Local worktree git diff: retained"
+    ), mock.patch.object(
+        runner, "publish_target_project_issue_worktree_pr", return_value=receipt
+    ) as publish, mock.patch.object(
+        runner, "cleanup_target_repository_issue_worktree", return_value=(0, "")
+    ) as cleanup, mock.patch.object(runner, "post_issue_comment") as post, mock.patch.object(
+        runner, "notify_task_finished"
+    ), mock.patch.object(
+        runner, "record_runner_task_picked_up", return_value=None
+    ), mock.patch.object(
+        runner, "record_runner_executor_result", return_value=None
+    ), mock.patch.object(
+        runner, "maybe_replenish_runner_queue_after_completion", return_value=True
+    ):
+        runner.process_issue(issue, workdir=str(tmp_path), source_repository=repository)
+
+    report = post.call_args.args[1]
+    if done:
+        assert "target_publication=done" in report
+        cleanup.assert_called_once_with(repository, issue_number, repository)
+        labels.assert_any_call(issue_number, runner.LABEL_RUNNING, runner.LABEL_DONE)
+        publish.assert_called_once()
+    else:
+        assert f"reason={reason}" in report
+        assert "issue_state=publication_not_terminal" in report
+        assert "Issue workspace kept for review" in report
+        cleanup.assert_not_called()
+        publish.assert_not_called()
+        labels.assert_any_call(issue_number, runner.LABEL_RUNNING, runner.LABEL_BLOCKED)
 
 
 def test_codegen_blocked_completion_invokes_replenishment_after_terminal_label(
@@ -4363,7 +4504,7 @@ payload:
     assert runner._recoverable_blocked_allowed_files(body) == allowed_files
 
 
-def test_missing_metadata_allowed_files_does_not_infer_multiple_task_paths() -> None:
+def test_validated_task_spec_accepts_multiple_exact_safe_paths() -> None:
     body = """Expected Output: focused/full pytest PASS
 
 ```task
@@ -4379,8 +4520,13 @@ payload:
 """
     allowed_files, reason = runner._codegen_publish_allowed_files(body)
 
-    assert allowed_files == frozenset()
-    assert reason == "missing_allowed_files"
+    assert allowed_files == frozenset(
+        {
+            "scripts/runner_poll_github_tasks.py",
+            "tests/test_runner_poll_github_tasks.py",
+        }
+    )
+    assert reason is None
 
 
 @pytest.mark.parametrize(
@@ -7449,7 +7595,9 @@ def test_universal_runner_enforce_allowed_dispatches_once_via_registry(
     ), mock.patch.object(
         runner, "run_codex_task"
     ) as codex, mock.patch.object(
-        runner, "finalize_local_worktree_success", return_value="DONE report"
+        runner,
+        "publish_local_target_worktree_result",
+        return_value=("DONE report", True),
     ) as finalize, mock.patch.object(
         runner, "cleanup_target_repository_issue_worktree", return_value=(0, "")
     ), mock.patch.object(
@@ -7473,7 +7621,14 @@ def test_universal_runner_enforce_allowed_dispatches_once_via_registry(
     assert dispatched_task.repo == "alanua/bauclock"
     assert dispatched_task.task_kind == "code_edit"
     codex.assert_not_called()
-    finalize.assert_called_once_with(str(issue_path), "registry output", mock.ANY)
+    finalize.assert_called_once_with(
+        issue_number=1721,
+        issue_body=issue["body"],
+        issue_workdir=str(issue_path),
+        codex_output="registry output",
+        runner_task=mock.ANY,
+        source_repository=runner.REPO,
+    )
 
 
 @pytest.mark.parametrize(
@@ -9188,7 +9343,9 @@ def test_process_issue_runs_target_project_bauclock_in_local_worktree(
     ) as run_codex, mock.patch.object(
         runner, "finalize_success"
     ) as finalize_success, mock.patch.object(
-        runner, "finalize_local_worktree_success", return_value="DONE local report"
+        runner,
+        "publish_local_target_worktree_result",
+        return_value=("DONE local report", True),
     ) as finalize_local, mock.patch.object(
         runner, "cleanup_target_repository_issue_worktree", return_value=(0, "")
     ) as cleanup_target, mock.patch.object(
@@ -9210,7 +9367,14 @@ def test_process_issue_runs_target_project_bauclock_in_local_worktree(
     prepare_target.assert_called_once_with("alanua/bauclock", 146)
     run_codex.assert_called_once_with("Do it", str(issue_path), expected_task)
     finalize_success.assert_not_called()
-    finalize_local.assert_called_once_with(str(issue_path), "codex output", expected_task)
+    finalize_local.assert_called_once_with(
+        issue_number=146,
+        issue_body=issue["body"],
+        issue_workdir=str(issue_path),
+        codex_output="codex output",
+        runner_task=expected_task,
+        source_repository=runner.REPO,
+    )
     cleanup_target.assert_called_once_with("alanua/bauclock", 146)
     assert comment.call_args.args[1] == "DONE local report\nTarget Project: bauclock"
 
@@ -9572,7 +9736,9 @@ def test_process_issue_runs_non_skeleton_codex_worktree_mode_locally(
     ), mock.patch.object(
         runner, "run_codex_task", return_value=(0, "codex output")
     ) as run_codex, mock.patch.object(
-        runner, "finalize_local_worktree_success", return_value="DONE local report"
+        runner,
+        "publish_local_target_worktree_result",
+        return_value=("DONE local report", True),
     ) as finalize_local, mock.patch.object(
         runner, "cleanup_target_repository_issue_worktree", return_value=(0, "")
     ), mock.patch.object(
