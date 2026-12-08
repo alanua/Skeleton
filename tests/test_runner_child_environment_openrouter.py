@@ -1,8 +1,10 @@
 from __future__ import annotations
 
-import os
 from pathlib import Path
 import subprocess
+from unittest.mock import Mock
+
+import pytest
 
 import core.runner_child_environment as child_env
 from core.runner_child_environment import sanitize_codegen_child_environment
@@ -33,9 +35,60 @@ def test_codegen_child_environment_scrubs_all_secret_sources(monkeypatch) -> Non
 def test_child_environment_has_no_implicit_openrouter_binding() -> None:
     source = Path(child_env.__file__).read_text(encoding="utf-8")
     assert not hasattr(child_env, "_bind_trusted_openrouter")
-    assert "bind_registered_environment_credential" not in source
     assert "runner-openhands" not in source
     assert "bind-openrouter-fallback" not in source
+
+
+@pytest.fixture
+def credential_binder(monkeypatch) -> Mock:
+    monkeypatch.setattr(child_env, "should_attempt_codex_runtime_recovery", lambda _env: False)
+    monkeypatch.setattr(child_env, "_install_fallback_wrapper", lambda _env, _authority: None)
+    binder = Mock()
+    monkeypatch.setattr(child_env, "bind_registered_environment_credential", binder)
+    return binder
+
+
+@pytest.mark.parametrize("authority", [{}, {child_env.CODEX_AUTH_MODE_ENV: "chatgpt"}])
+def test_default_and_chatgpt_paths_do_not_bind_credentials(credential_binder, authority) -> None:
+    prepared = child_env.prepare_primary_codex_environment(
+        {
+            child_env.CODEX_AUTH_MODE_ENV: "openai_api",
+            "OPENAI_API_KEY": "synthetic-caller-openai",
+            "OPENROUTER_API_KEY": "synthetic-caller-openrouter",
+        },
+        authority_environment=authority,
+    )
+
+    credential_binder.assert_not_called()
+    assert "OPENAI_API_KEY" not in prepared
+    assert "OPENROUTER_API_KEY" not in prepared
+
+
+def test_explicit_openai_api_mode_binds_only_the_registered_openai_action(credential_binder) -> None:
+    authority = {child_env.CODEX_AUTH_MODE_ENV: "openai_api"}
+    prepared = child_env.prepare_primary_codex_environment(
+        {"OPENAI_API_KEY": "synthetic-caller-openai", "OPENROUTER_API_KEY": "synthetic-caller-openrouter"},
+        authority_environment=authority,
+    )
+
+    assert prepared == {}
+    credential_binder.assert_called_once_with(
+        service_id="runner-codex-openai",
+        alias="api-key",
+        action_id="bind-openai-api-key",
+        environment=prepared,
+        authority_environment=authority,
+    )
+
+
+def test_primary_codex_rejects_openrouter_mode_without_binding(credential_binder) -> None:
+    with pytest.raises(ValueError, match="^unsupported_codex_auth_mode$"):
+        child_env.prepare_primary_codex_environment(
+            {},
+            authority_environment={child_env.CODEX_AUTH_MODE_ENV: "openrouter"},
+        )
+
+    credential_binder.assert_not_called()
 
 
 def _write_executable(path: Path, body: str) -> None:
@@ -76,21 +129,18 @@ def _run_quota_wrapper(
     )
     _write_executable(wrapper, child_env._WRAPPER)
 
-    environment = dict(os.environ)
-    environment.update(
-        {
-            "PATH": environment.get("PATH", "/usr/bin:/bin"),
-            "SKELETON_REAL_CODEX_BIN": str(codex),
-            "SKELETON_CODEGEN_ORIGINAL_PATH": environment.get("PATH", "/usr/bin:/bin"),
-            "SKELETON_OPENHANDS_BIN": str(openhands),
-            "SKELETON_OPENHANDS_OPENROUTER_REQUIRED": "1",
-            "SKELETON_OPENROUTER_FALLBACK_MODEL": "openrouter/synthetic",
-            "OPENROUTER_API_KEY": "must-not-leak",
-            "BWS_ACCESS_TOKEN": "must-not-leak",
-            "CREDENTIALS_DIRECTORY": "/must/not/leak",
-            "OPENHANDS_MARKER": str(marker),
-        }
-    )
+    environment = {
+        "PATH": "/usr/bin:/bin",
+        "SKELETON_REAL_CODEX_BIN": str(codex),
+        "SKELETON_CODEGEN_ORIGINAL_PATH": "/usr/bin:/bin",
+        "SKELETON_OPENHANDS_BIN": str(openhands),
+        "SKELETON_OPENHANDS_OPENROUTER_REQUIRED": "1",
+        "SKELETON_OPENROUTER_FALLBACK_MODEL": "openrouter/synthetic",
+        "OPENROUTER_API_KEY": "must-not-leak",
+        "BWS_ACCESS_TOKEN": "must-not-leak",
+        "CREDENTIALS_DIRECTORY": "/must/not/leak",
+        "OPENHANDS_MARKER": str(marker),
+    }
     if include_fallback_key:
         environment["SKELETON_OPENROUTER_FALLBACK_API_KEY"] = "synthetic-openrouter-key"
 
