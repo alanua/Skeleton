@@ -27,7 +27,7 @@ def schema(name):
     return json.loads((ROOT / 'schemas' / (name + '.schema.json')).read_text())
 
 
-def setup(reason=AttentionReason.CAPTCHA, **kwargs):
+def make_challenge_fixture(reason=AttentionReason.CAPTCHA, **kwargs):
     adapter = SyntheticWebSessionAdapter()
     opened = adapter.open_session(session_id="sess:fixture", url="https://example.test/private?fixture=secret")
     request = adapter.require_challenge(session_id=opened.binding.session_id,
@@ -59,7 +59,7 @@ def test_exact_enums():
 
 @pytest.mark.parametrize('reason', list(AttentionReason))
 def test_typed_challenges_schema_and_exact_session_resume(reason):
-    adapter, opened, request = setup(reason)
+    adapter, opened, request = make_challenge_fixture(reason)
     assert request.reason is reason
     assert adapter.state(opened.binding.session_id).status is WebSessionStatus.WAITING_FOR_OPERATOR
     assert request.browser_session_ref.startswith('session:')
@@ -86,7 +86,7 @@ def test_typed_challenges_schema_and_exact_session_resume(reason):
 
 
 def test_canonical_dual_channel_projection_and_idempotency():
-    adapter, opened, request = setup()
+    adapter, opened, request = make_challenge_fixture()
     duplicate = adapter.require_challenge(session_id=opened.binding.session_id,
                                           challenge_id='challenge:fixture', reason='captcha')
     assert duplicate is request
@@ -102,7 +102,7 @@ def test_canonical_dual_channel_projection_and_idempotency():
 
 
 def test_explicit_bounded_channel_subset():
-    adapter, _, request = setup(delivery_channels=(AttentionChannel.TELEGRAM,))
+    adapter, _, request = make_challenge_fixture(delivery_channels=(AttentionChannel.TELEGRAM,))
     assert set(adapter.attention.projections(request.attention_id)) == {'telegram'}
     for channels in ((), ('telegram', 'telegram'), ('local',), tuple(AttentionChannel) + ('telegram',)):
         with pytest.raises(ValueError):
@@ -111,7 +111,7 @@ def test_explicit_bounded_channel_subset():
 
 @pytest.mark.parametrize('target', ['opened', 'completed', 'expired', 'resolved', 'acknowledged', 'rejected'])
 def test_invalid_transition_fails_closed(target):
-    adapter, opened, request = setup()
+    adapter, opened, request = make_challenge_fixture()
     with pytest.raises(ValueError):
         adapter.attention.advance(request.attention_id, target, now=NOW)
     with pytest.raises(ValueError):
@@ -122,7 +122,7 @@ def test_invalid_transition_fails_closed(target):
 
 @pytest.mark.parametrize('terminal', ['expired', 'cancelled'])
 def test_terminal_state_all_projections_non_actionable_and_never_resume(terminal):
-    adapter, opened, request = setup(expires_at=LATER)
+    adapter, opened, request = make_challenge_fixture(expires_at=LATER)
     if terminal == 'expired':
         adapter.attention.expire(request.attention_id, now=LATER)
     else:
@@ -137,7 +137,7 @@ def test_terminal_state_all_projections_non_actionable_and_never_resume(terminal
 
 
 def test_completion_at_deadline_cannot_resume():
-    adapter, opened, request = setup(expires_at=LATER)
+    adapter, opened, request = make_challenge_fixture(expires_at=LATER)
     progress(adapter, request)
     with pytest.raises(ValueError):
         adapter.resume_after_attention(binding=opened.binding, resolution=resolution(request))
@@ -147,7 +147,7 @@ def test_completion_at_deadline_cannot_resume():
 @pytest.mark.parametrize('field,value', [('provider_id', 'other-provider'), ('session_epoch', 2),
                                          ('origin', 'https://other.test'), ('session_id', 'sess:other')])
 def test_wrong_session_fails_closed(field, value):
-    adapter, opened, request = setup()
+    adapter, opened, request = make_challenge_fixture()
     adapter.open_session(session_id='sess:other', url='https://example.test/login')
     progress(adapter, request)
     with pytest.raises(ValueError, match='SESSION_BINDING_MISMATCH'):
@@ -157,7 +157,7 @@ def test_wrong_session_fails_closed(field, value):
 
 @pytest.mark.parametrize('changes', [{'resume_token': 'resume:wrong-token'}, {'attention_id': 'attn:wrong-request'}])
 def test_wrong_request_or_token_fails_closed(changes):
-    adapter, opened, request = setup()
+    adapter, opened, request = make_challenge_fixture()
     progress(adapter, request)
     with pytest.raises(ValueError):
         adapter.resume_after_attention(binding=opened.binding, resolution=resolution(request, **changes))
@@ -190,13 +190,13 @@ def test_url_rejections(url):
     {'display_title': 'password=fixture'}, {'display_message': 'https://private.test/secret'},
 ])
 def test_bounded_request_validation(changes):
-    _, _, request = setup()
+    _, _, request = make_challenge_fixture()
     with pytest.raises(ValueError):
         replace(request, **changes)
 
 
 def test_public_receipt_allowlist_and_private_values():
-    adapter, opened, request = setup()
+    adapter, opened, request = make_challenge_fixture()
     receipt = adapter.attention.receipt(request.attention_id)
     allowed = {'attention_id', 'reason', 'status', 'source_capability', 'source_operation',
                'created_at', 'expires_at', 'delivery_channels', 'display_title', 'display_message', 'reason_code'}
@@ -222,7 +222,7 @@ def test_synthetic_adapter_performs_no_io():
     with mock.patch.object(subprocess, 'run', forbidden), mock.patch.object(subprocess, 'Popen', forbidden), \
          mock.patch.object(urllib.request, 'urlopen', forbidden), mock.patch.object(socket, 'socket', forbidden), \
          mock.patch.object(webbrowser, 'open', forbidden):
-        adapter, opened, request = setup()
+        adapter, opened, request = make_challenge_fixture()
         progress(adapter, request)
         adapter.resume_after_attention(binding=opened.binding, resolution=resolution(request))
 
@@ -233,7 +233,7 @@ def test_schema_enum_parity_and_rejects_extra_public_fields():
         assert request_schema['properties'][name]['enum'] == [x.value for x in enum]
     assert request_schema['properties']['delivery_channels']['items']['enum'] == [x.value for x in AttentionChannel]
     assert schema('operator_attention_resolution')['properties']['status']['enum'] == [x.value for x in AttentionResolutionStatus]
-    _, _, request = setup()
+    _, _, request = make_challenge_fixture()
     for changes in ({'status': 'resolved'}, {'reason': 'review'}, {'delivery_channels': ['local']},
                     {'private_instruction': 'fixture'}, {'display_message': 'raw page text'}):
         with pytest.raises(jsonschema.ValidationError):
