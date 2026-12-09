@@ -56,3 +56,7 @@ b019ac4f065b2d7c02bffc75ebfee937938668ae39d539674732bdae1d7425a4  tests/syntheti
   fps, encode latency, and capture teardown: not measured here.
 - PopkaDisplay revision, protocol v3, matching receiver, and prior REA inventory:
   unavailable in the checkout, so no network compatibility claim or test exists.
+
+## Native Windows follow-up (5060)
+
+Windows 10 x64 build 19045; Visual Studio 2022 Build Tools 17.14.42, MSVC 19.44, SDK 10.0.26100.0. Release build and CTest 1/1 passed with assertions enabled (/UNDEBUG). Added strmif.h for ICodecAPI; reject asynchronous MFT until an event-driven adapter exists, omit unnecessary initial flush on a fresh transform, and report fallback reason. Hardware transform was asynchronous; synchronous software Media Foundation AVC encoder selected (GOP, CBR, low-latency controls configured). Offline 90-frame synthetic encode completed in 2348 ms including initialization, zero queue drops, exit 0. Output 2325710 bytes; SHA256 9f5066b15ee50af0ac3a3f791361dffb780ac6454f2b1d8157478e4295d04182. Independent FFprobe counted 90 frames of H.264 Main at 1280x800; raw-stream r_frame_rate 60/1 is not proof of presentation cadence. FFmpeg full decode exit 0. Target input 30 fps; not a paced live test. EXE SHA256 7e350f828593c69b758b626d5f00722377264654129b4cd97737b2d03a1199e5. No physical capture, hardware encoding, network transport, tablet installation or switch was verified.

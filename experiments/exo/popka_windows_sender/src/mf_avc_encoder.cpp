@@ -6,11 +6,13 @@
 #include <mferror.h>
 #include <mfidl.h>
 #include <mftransform.h>
+#include <strmif.h>
 #include <codecapi.h>
 #include <wrl/client.h>
 
 #include <algorithm>
 #include <sstream>
+#include <iostream>
 #include <stdexcept>
 
 using Microsoft::WRL::ComPtr;
@@ -57,6 +59,10 @@ class MfEncoder final : public AvcEncoder {
  public:
   MfEncoder(const VideoConfig& config, ComPtr<IMFTransform> transform, EncoderCapability capability)
       : config_(config), transform_(std::move(transform)), capability_(std::move(capability)) {
+    ComPtr<IMFAttributes> attrs;
+    UINT32 async = FALSE;
+    if (SUCCEEDED(transform_->GetAttributes(&attrs)) && SUCCEEDED(attrs->GetUINT32(MF_TRANSFORM_ASYNC, &async)) && async)
+      throw std::runtime_error("asynchronous MFT requires an event-driven encoder adapter");
     checked(transform_->SetOutputType(0, output_type(config_).Get(), 0), "set encoder output type");
     checked(transform_->SetInputType(0, input_type(config_).Get(), 0), "set encoder input type");
     ComPtr<ICodecAPI> codec_api;
@@ -73,7 +79,7 @@ class MfEncoder final : public AvcEncoder {
     } else {
       capability_.implementation_name += "; ICodecAPI unavailable";
     }
-    checked(transform_->ProcessMessage(MFT_MESSAGE_COMMAND_FLUSH, 0), "flush encoder");
+    // Fresh transform has no queued samples to flush before streaming.
     checked(transform_->ProcessMessage(MFT_MESSAGE_NOTIFY_BEGIN_STREAMING, 0), "begin streaming");
     checked(transform_->ProcessMessage(MFT_MESSAGE_NOTIFY_START_OF_STREAM, 0), "start stream");
   }
@@ -195,7 +201,8 @@ std::unique_ptr<AvcEncoder> make_media_foundation_avc_encoder(const VideoConfig&
     try {
       auto [transform, capability] = activate_encoder(true);
       return std::make_unique<MfEncoder>(config, std::move(transform), std::move(capability));
-    } catch (const std::exception&) {
+    } catch (const std::exception& e) {
+      std::cerr << "hardware MFT unavailable: " << e.what() << "\n";
       auto [transform, capability] = activate_encoder(false);
       return std::make_unique<MfEncoder>(config, std::move(transform), std::move(capability));
     }
