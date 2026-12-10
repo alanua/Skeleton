@@ -55,6 +55,7 @@ class BwsCliSecretsManagerStore(SecretStore):
     access_token: str
     home: str
     provider: str = "bitwarden"
+    server_url: str | None = None
 
     @classmethod
     def from_systemd_credentials(
@@ -62,6 +63,7 @@ class BwsCliSecretsManagerStore(SecretStore):
         authority_environment: Mapping[str, str],
         *,
         token_credential_name: str = BITWARDEN_ACCESS_TOKEN_CREDENTIAL,
+        server_url: str | None = None,
     ) -> "BwsCliSecretsManagerStore":
         trusted_path = authority_environment.get("PATH", "")
         bws = shutil.which("bws", path=trusted_path)
@@ -71,7 +73,12 @@ class BwsCliSecretsManagerStore(SecretStore):
         if not home or not Path(home).is_absolute():
             raise SecretProviderUnavailable("bitwarden_trusted_home_unavailable")
         token = _read_credential(authority_environment, token_credential_name)
-        return cls(bws_path=str(Path(bws).resolve(strict=False)), access_token=token, home=home)
+        if server_url not in (None, "https://vault.bitwarden.eu"):
+            raise SecretProviderUnavailable("bitwarden_server_url_not_allowed")
+        return cls(
+            bws_path=str(Path(bws).resolve(strict=False)), access_token=token,
+            home=home, server_url=server_url,
+        )
 
     def __repr__(self) -> str:
         return f"BwsCliSecretsManagerStore(bws_path={self.bws_path!r}, access_token=<redacted>, home={self.home!r})"
@@ -87,6 +94,10 @@ class BwsCliSecretsManagerStore(SecretStore):
             "HOME": self.home,
             "PATH": str(Path(self.bws_path).parent),
         }
+        if self.server_url is not None:
+            if self.server_url != "https://vault.bitwarden.eu":
+                raise SecretProviderUnavailable("bitwarden_server_url_not_allowed")
+            child_env["BWS_SERVER_URL"] = self.server_url
         try:
             result = subprocess.run(
                 [self.bws_path, "secret", "get", reference.reference_id, "--output", "json"],
