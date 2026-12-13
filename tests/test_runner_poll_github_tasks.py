@@ -3489,7 +3489,7 @@ def test_cross_project_explicit_no_code_gap_proof_completes_zero_change_flow(
     report = post.call_args.args[1]
     assert report.startswith(runner._LOCAL_WORKTREE_DONE_PREFIX)
     assert "NO_CODE_GAP Proof: true" in report
-    cleanup.assert_called_once_with("alanua/Lavalamp", 13, "alanua/Lavalamp")
+    cleanup.assert_not_called()
     labels.assert_any_call(13, runner.LABEL_RUNNING, runner.LABEL_DONE)
     notify.assert_called_once_with(13, "DONE", mock.ANY)
 
@@ -3570,7 +3570,15 @@ def test_cross_project_changed_worktree_publishes_before_cleanup(tmp_path: Path)
         return (
             "DONE: Runner host maintenance task completed.\n"
             "maintenance_task_id=publish_target_project_issue_worktree_pr\n"
+            "target_project=lavalamp\n"
             "repository=alanua/Lavalamp\n"
+            "source_repository=alanua/Lavalamp\n"
+            "source_issue=13\n"
+            "base_branch=main\n"
+            "expected_branch=runner/alanua-Lavalamp-issue-13\n"
+            "draft_pr=true\n"
+            "verified_base_branch=main\n"
+            "verified_base_sha=" + "a" * 40 + "\n"
             "draft_pr_url=https://github.com/alanua/Lavalamp/pull/44\n"
             "pushed_head_sha=" + "b" * 40 + "\n"
             "step=post_push_read_pr_metadata status=done\n"
@@ -3637,8 +3645,18 @@ def test_retained_dirty_wrong_base_recovery_cleanup_uses_path_after_publication(
         return (
             "DONE: Runner host maintenance task completed.\n"
             "maintenance_task_id=publish_target_project_issue_worktree_pr\n"
+            "target_project=lavalamp\n"
             "repository=alanua/Lavalamp\n"
+            "source_repository=alanua/Lavalamp\n"
+            "source_issue=13\n"
+            "base_branch=main\n"
+            "expected_branch=runner/alanua-Lavalamp-issue-13\n"
+            "draft_pr=true\n"
+            "verified_base_branch=main\n"
+            "verified_base_sha=" + "a" * 40 + "\n"
             "draft_pr_url=https://github.com/alanua/Lavalamp/pull/44\n"
+            "pushed_head_sha=" + "b" * 40 + "\n"
+            "step=post_push_read_pr_metadata status=done\n"
             "success_criteria=met"
         )
 
@@ -3678,6 +3696,70 @@ def test_retained_dirty_wrong_base_recovery_cleanup_uses_path_after_publication(
     cleanup_path.assert_called_once_with("alanua/Lavalamp", str(recovery_path))
     cleanup_canonical.assert_not_called()
     labels.assert_any_call(13, runner.LABEL_RUNNING, runner.LABEL_DONE)
+
+
+def test_retained_dirty_wrong_base_recovery_stale_publication_receipt_retains_path(
+    tmp_path: Path,
+) -> None:
+    canonical_path = tmp_path / "lavalamp" / "issue-alanua-Lavalamp-13"
+    recovery_path = canonical_path.parent / (
+        f"{canonical_path.name}-recovery-{'a' * 12}"
+    )
+    issue = {
+        "number": 13,
+        "title": "Lavalamp delivery",
+        "body": _lavalamp_codegen_issue_body(),
+        "comments": [],
+    }
+    stale_receipt = (
+        "DONE: Runner host maintenance task completed.\n"
+        "maintenance_task_id=publish_target_project_issue_worktree_pr\n"
+        "repository=alanua/Lavalamp\n"
+        "draft_pr_url=https://github.com/alanua/Lavalamp/pull/44\n"
+        "success_criteria=met"
+    )
+
+    with mock.patch.object(runner, "set_issue_label") as labels, mock.patch.object(
+        runner, "verify_target_repository_checkout", return_value=None
+    ), mock.patch.object(
+        runner,
+        "prepare_target_repository_issue_worktree",
+        return_value=(0, "wrong_base_recovery=prepared", recovery_path),
+    ), mock.patch.object(
+        runner, "cleanup_runtime_artifacts"
+    ), mock.patch.object(
+        runner, "run_codex_task", return_value=(0, "RESULT: DONE")
+    ), mock.patch.object(
+        runner, "changed_files", return_value=["README.md"]
+    ), mock.patch.object(
+        runner, "local_worktree_recovery_diff", return_value="Local worktree git diff: none"
+    ), mock.patch.object(
+        runner, "publish_target_project_issue_worktree_pr", return_value=stale_receipt
+    ), mock.patch.object(
+        runner, "cleanup_target_repository_issue_worktree_path", return_value=(0, "")
+    ) as cleanup_path, mock.patch.object(
+        runner, "cleanup_target_repository_issue_worktree", return_value=(0, "")
+    ) as cleanup_canonical, mock.patch.object(
+        runner, "post_issue_comment"
+    ) as post, mock.patch.object(
+        runner, "notify_task_finished"
+    ) as notify, mock.patch.object(
+        runner, "record_runner_task_picked_up", return_value=None
+    ), mock.patch.object(
+        runner, "record_runner_executor_result", return_value=None
+    ), mock.patch.object(
+        runner, "maybe_replenish_runner_queue_after_completion", return_value=True
+    ):
+        runner.process_issue(issue, workdir=str(tmp_path), source_repository="alanua/Lavalamp")
+
+    report = post.call_args.args[1]
+    assert "reason=publication_receipt_target_project_mismatch" in report
+    assert "target_publication=not_done" in report
+    assert "issue_state=publication_not_terminal" in report
+    cleanup_path.assert_not_called()
+    cleanup_canonical.assert_not_called()
+    labels.assert_any_call(13, runner.LABEL_RUNNING, runner.LABEL_BLOCKED)
+    notify.assert_called_once_with(13, "BLOCKED", mock.ANY)
 
 
 def test_skeleton_source_target_publication_branch_identity_is_unchanged() -> None:
@@ -4343,6 +4425,43 @@ def test_codegen_existing_pr_allowed_files_accepts_3523_schema_contract_scope() 
     )
 
 
+def test_codegen_allowed_files_accepts_dios_88_affirmative_task_spec_shape() -> None:
+    body = """```task
+schema: skeleton.runner_task.v1
+repo: alanua/DIOS
+base: main
+base_sha: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+task_kind: code_edit
+allowed_files:
+  - Sources/DIOSCore/TaskSpec.swift
+  - Tests/DIOSCoreTests/TaskSpecTests.swift
+payload:
+  operation: repair_existing_pr
+  task: Preserve the validated TaskSpec allowlist.
+expected_output: one protected draft PR
+```
+"""
+
+    task, extract_reason = runner.extract_runner_task(
+        body,
+        default_repository=runner.REPO,
+    )
+    allowed_files, allowed_reason = runner._codegen_publish_allowed_files(body)
+
+    assert extract_reason is None
+    assert task is not None
+    assert task.target_repository == "alanua/DIOS"
+    assert task.base == "main"
+    assert task.base_sha == "a" * 40
+    assert allowed_reason is None
+    assert allowed_files == frozenset(
+        {
+            "Sources/DIOSCore/TaskSpec.swift",
+            "Tests/DIOSCoreTests/TaskSpecTests.swift",
+        }
+    )
+
+
 def test_missing_metadata_allowed_files_infers_exactly_one_safe_task_path() -> None:
     body = """Expected Output: focused/full pytest PASS
 
@@ -4379,8 +4498,34 @@ payload:
 """
     allowed_files, reason = runner._codegen_publish_allowed_files(body)
 
+    # These paths come from a validated TaskSpec, not heuristic inference.
+    assert reason is None
+    assert allowed_files == frozenset(
+        {
+            "scripts/runner_poll_github_tasks.py",
+            "tests/test_runner_poll_github_tasks.py",
+        }
+    )
+
+
+def test_missing_metadata_allowed_files_does_not_infer_unvalidated_multiple_task_paths() -> None:
+    body = """Expected Output: focused/full pytest PASS
+
+```task
+repo: alanua/Skeleton
+task_kind: code_edit
+allowed_files:
+  - scripts/runner_poll_github_tasks.py
+  - tests/test_runner_poll_github_tasks.py
+payload:
+  operation: bounded_repair
+```
+"""
+    allowed_files, reason = runner._codegen_publish_allowed_files(body)
+
     assert allowed_files == frozenset()
     assert reason == "missing_allowed_files"
+    assert runner._recoverable_blocked_allowed_files(body) == frozenset()
 
 
 @pytest.mark.parametrize(
@@ -7449,7 +7594,7 @@ def test_universal_runner_enforce_allowed_dispatches_once_via_registry(
     ), mock.patch.object(
         runner, "run_codex_task"
     ) as codex, mock.patch.object(
-        runner, "finalize_local_worktree_success", return_value="DONE report"
+        runner, "publish_local_target_worktree_result", return_value=("DONE report", True)
     ) as finalize, mock.patch.object(
         runner, "cleanup_target_repository_issue_worktree", return_value=(0, "")
     ), mock.patch.object(
@@ -7473,7 +7618,11 @@ def test_universal_runner_enforce_allowed_dispatches_once_via_registry(
     assert dispatched_task.repo == "alanua/bauclock"
     assert dispatched_task.task_kind == "code_edit"
     codex.assert_not_called()
-    finalize.assert_called_once_with(str(issue_path), "registry output", mock.ANY)
+    finalize.assert_called_once_with(
+        issue_number=1721, issue_body=issue["body"], issue_workdir=str(issue_path),
+        codex_output="registry output", runner_task=mock.ANY,
+        source_repository=runner.REPO,
+    )
 
 
 @pytest.mark.parametrize(
@@ -9188,7 +9337,7 @@ def test_process_issue_runs_target_project_bauclock_in_local_worktree(
     ) as run_codex, mock.patch.object(
         runner, "finalize_success"
     ) as finalize_success, mock.patch.object(
-        runner, "finalize_local_worktree_success", return_value="DONE local report"
+        runner, "publish_local_target_worktree_result", return_value=("DONE local report", True)
     ) as finalize_local, mock.patch.object(
         runner, "cleanup_target_repository_issue_worktree", return_value=(0, "")
     ) as cleanup_target, mock.patch.object(
@@ -9210,7 +9359,11 @@ def test_process_issue_runs_target_project_bauclock_in_local_worktree(
     prepare_target.assert_called_once_with("alanua/bauclock", 146)
     run_codex.assert_called_once_with("Do it", str(issue_path), expected_task)
     finalize_success.assert_not_called()
-    finalize_local.assert_called_once_with(str(issue_path), "codex output", expected_task)
+    finalize_local.assert_called_once_with(
+        issue_number=146, issue_body=issue["body"], issue_workdir=str(issue_path),
+        codex_output="codex output", runner_task=expected_task,
+        source_repository=runner.REPO,
+    )
     cleanup_target.assert_called_once_with("alanua/bauclock", 146)
     assert comment.call_args.args[1] == "DONE local report\nTarget Project: bauclock"
 
@@ -9236,7 +9389,7 @@ def test_process_issue_runs_target_project_lavalamp_when_project_tree_enables_wo
     ), mock.patch.object(
         runner, "run_codex_task", return_value=(0, "codex output")
     ) as run_codex, mock.patch.object(
-        runner, "finalize_local_worktree_success", return_value="DONE local report"
+        runner, "publish_local_target_worktree_result", return_value=("DONE local report", True)
     ), mock.patch.object(
         runner, "cleanup_target_repository_issue_worktree", return_value=(0, "")
     ), mock.patch.object(
@@ -9492,7 +9645,7 @@ def test_process_issue_runs_target_repository_lavalamp_in_registered_worktree(
     ), mock.patch.object(
         runner, "run_codex_task", return_value=(0, "codex output")
     ) as run_codex, mock.patch.object(
-        runner, "finalize_local_worktree_success", return_value="DONE local report"
+        runner, "publish_local_target_worktree_result", return_value=("DONE local report", True)
     ), mock.patch.object(
         runner, "cleanup_target_repository_issue_worktree", return_value=(0, "")
     ), mock.patch.object(
@@ -9572,7 +9725,7 @@ def test_process_issue_runs_non_skeleton_codex_worktree_mode_locally(
     ), mock.patch.object(
         runner, "run_codex_task", return_value=(0, "codex output")
     ) as run_codex, mock.patch.object(
-        runner, "finalize_local_worktree_success", return_value="DONE local report"
+        runner, "publish_local_target_worktree_result", return_value=("DONE local report", True)
     ) as finalize_local, mock.patch.object(
         runner, "cleanup_target_repository_issue_worktree", return_value=(0, "")
     ), mock.patch.object(
@@ -30823,3 +30976,115 @@ def test_head_repository_gh245_identity_fail_closed(repository, owner, expected)
         assert result == (None, 14, "a" * 40, "runner/issue-13")
     else:
         assert result == ("existing_pr_head_repository_mismatch", None, None, None)
+
+
+def _public_delivery_task_spec(repository: str, expected_output: str) -> str:
+    return "\n".join((
+        "```task",
+        "schema: skeleton.runner_task.v1",
+        f"repo: {repository}",
+        "base: main",
+        f"base_sha: {'a' * 40}",
+        "task_kind: code_edit",
+        "allowed_files:",
+        "  - src/delivery.py",
+        "  - tests/test_delivery.py",
+        "payload:",
+        "  operation: complete_external_delivery",
+        "expected_output:",
+        f"  - {expected_output}",
+        "```",
+    ))
+
+
+@pytest.mark.parametrize(
+    ("issue_number", "repository"),
+    (
+        pytest.param(88, "alanua/DIOS", id="dios-88-affirmative-task-spec"),
+        pytest.param(93, "alanua/skeleton-media", id="media-93-affirmative-task-spec"),
+        pytest.param(94, "alanua/skeleton-media", id="media-94-affirmative-task-spec"),
+    ),
+)
+def test_public_external_affirmative_task_specs_require_verified_exact_delivery(
+    tmp_path: Path, issue_number: int, repository: str,
+) -> None:
+    issue_path = tmp_path / runner._source_issue_slug(issue_number, repository)
+    body = _public_delivery_task_spec(repository, "one source-only draft PR with exact head")
+    task, reason = runner.extract_runner_task(body, default_repository=repository)
+    assert reason is None and task is not None
+    receipt = "\n".join((
+        "DONE: Runner host maintenance task completed.",
+        "maintenance_task_id=publish_target_project_issue_worktree_pr",
+        f"target_project={task.target_project}",
+        f"repository={repository}",
+        f"source_repository={repository}",
+        f"source_issue={issue_number}",
+        "base_branch=main",
+        f"expected_branch={runner.issue_branch(issue_number, repository)}",
+        "draft_pr=true",
+        "verified_base_branch=main",
+        f"verified_base_sha={'a' * 40}",
+        f"draft_pr_url=https://github.com/{repository}/pull/7",
+        f"pushed_head_sha={'b' * 40}",
+        "step=post_push_read_pr_metadata status=done",
+        "success_criteria=met",
+    ))
+    issue = {"number": issue_number, "title": "External delivery", "body": body, "comments": []}
+    with mock.patch.object(runner, "set_issue_label") as labels, mock.patch.object(
+        runner, "verify_target_repository_checkout", return_value=None
+    ), mock.patch.object(
+        runner, "prepare_target_repository_issue_worktree", return_value=(0, "ready", issue_path)
+    ), mock.patch.object(runner, "cleanup_runtime_artifacts"), mock.patch.object(
+        runner, "run_codex_task", return_value=(0, "RESULT: DONE")
+    ), mock.patch.object(
+        runner, "changed_files", return_value=["src/delivery.py", "tests/test_delivery.py"]
+    ), mock.patch.object(
+        runner, "local_worktree_recovery_diff", return_value="Local worktree git diff: retained"
+    ), mock.patch.object(
+        runner, "publish_target_project_issue_worktree_pr", return_value=receipt
+    ) as publish, mock.patch.object(
+        runner, "cleanup_target_repository_issue_worktree", return_value=(0, "")
+    ) as cleanup, mock.patch.object(runner, "post_issue_comment"), mock.patch.object(
+        runner, "notify_task_finished"
+    ), mock.patch.object(runner, "record_runner_task_picked_up", return_value=None), mock.patch.object(
+        runner, "record_runner_executor_result", return_value=None
+    ), mock.patch.object(runner, "maybe_replenish_runner_queue_after_completion", return_value=True):
+        runner.process_issue(issue, workdir=str(tmp_path), source_repository=repository)
+    publish.assert_called_once()
+    cleanup.assert_called_once_with(repository, issue_number, repository)
+    labels.assert_any_call(issue_number, runner.LABEL_RUNNING, runner.LABEL_DONE)
+
+
+@pytest.mark.parametrize(
+    ("body", "expected_reason"),
+    (
+        (_public_delivery_task_spec("alanua/DIOS", "local report only; do not push"),
+         "publication_intent_negative"),
+        ("Expected Output: one draft PR\n\n" +
+         _public_delivery_task_spec("alanua/DIOS", "local report only"),
+         "publication_intent_conflict"),
+    ),
+)
+def test_external_publication_negative_and_conflict_cases_remain_separate(
+    body: str, expected_reason: str,
+) -> None:
+    assert runner._codegen_target_publication_intent(body) == (False, expected_reason)
+
+
+def test_trusted_publication_receipt_rejects_duplicate_conflicting_identity() -> None:
+    body = _public_delivery_task_spec("alanua/DIOS", "one draft PR")
+    task, reason = runner.extract_runner_task(body, default_repository="alanua/DIOS")
+    assert reason is None and task is not None
+    report = "\n".join((
+        "DONE: completed", f"target_project={task.target_project}",
+        "repository=alanua/DIOS", "repository=attacker/Other",
+        "source_repository=alanua/DIOS", "source_issue=88", "base_branch=main",
+        f"expected_branch={runner.issue_branch(88, 'alanua/DIOS')}", "draft_pr=true",
+        "verified_base_branch=main", f"verified_base_sha={'a' * 40}",
+        "draft_pr_url=https://github.com/alanua/DIOS/pull/7",
+        f"pushed_head_sha={'b' * 40}", "step=post_push_read_pr_metadata status=done",
+        "success_criteria=met",
+    ))
+    assert runner._target_publication_receipt_reason(
+        report, task, source_repository="alanua/DIOS", source_issue=88
+    ) == "publication_receipt_duplicate_field"
