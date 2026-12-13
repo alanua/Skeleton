@@ -3645,8 +3645,18 @@ def test_retained_dirty_wrong_base_recovery_cleanup_uses_path_after_publication(
         return (
             "DONE: Runner host maintenance task completed.\n"
             "maintenance_task_id=publish_target_project_issue_worktree_pr\n"
+            "target_project=lavalamp\n"
             "repository=alanua/Lavalamp\n"
+            "source_repository=alanua/Lavalamp\n"
+            "source_issue=13\n"
+            "base_branch=main\n"
+            "expected_branch=runner/alanua-Lavalamp-issue-13\n"
+            "draft_pr=true\n"
+            "verified_base_branch=main\n"
+            "verified_base_sha=" + "a" * 40 + "\n"
             "draft_pr_url=https://github.com/alanua/Lavalamp/pull/44\n"
+            "pushed_head_sha=" + "b" * 40 + "\n"
+            "step=post_push_read_pr_metadata status=done\n"
             "success_criteria=met"
         )
 
@@ -3686,6 +3696,70 @@ def test_retained_dirty_wrong_base_recovery_cleanup_uses_path_after_publication(
     cleanup_path.assert_called_once_with("alanua/Lavalamp", str(recovery_path))
     cleanup_canonical.assert_not_called()
     labels.assert_any_call(13, runner.LABEL_RUNNING, runner.LABEL_DONE)
+
+
+def test_retained_dirty_wrong_base_recovery_stale_publication_receipt_retains_path(
+    tmp_path: Path,
+) -> None:
+    canonical_path = tmp_path / "lavalamp" / "issue-alanua-Lavalamp-13"
+    recovery_path = canonical_path.parent / (
+        f"{canonical_path.name}-recovery-{'a' * 12}"
+    )
+    issue = {
+        "number": 13,
+        "title": "Lavalamp delivery",
+        "body": _lavalamp_codegen_issue_body(),
+        "comments": [],
+    }
+    stale_receipt = (
+        "DONE: Runner host maintenance task completed.\n"
+        "maintenance_task_id=publish_target_project_issue_worktree_pr\n"
+        "repository=alanua/Lavalamp\n"
+        "draft_pr_url=https://github.com/alanua/Lavalamp/pull/44\n"
+        "success_criteria=met"
+    )
+
+    with mock.patch.object(runner, "set_issue_label") as labels, mock.patch.object(
+        runner, "verify_target_repository_checkout", return_value=None
+    ), mock.patch.object(
+        runner,
+        "prepare_target_repository_issue_worktree",
+        return_value=(0, "wrong_base_recovery=prepared", recovery_path),
+    ), mock.patch.object(
+        runner, "cleanup_runtime_artifacts"
+    ), mock.patch.object(
+        runner, "run_codex_task", return_value=(0, "RESULT: DONE")
+    ), mock.patch.object(
+        runner, "changed_files", return_value=["README.md"]
+    ), mock.patch.object(
+        runner, "local_worktree_recovery_diff", return_value="Local worktree git diff: none"
+    ), mock.patch.object(
+        runner, "publish_target_project_issue_worktree_pr", return_value=stale_receipt
+    ), mock.patch.object(
+        runner, "cleanup_target_repository_issue_worktree_path", return_value=(0, "")
+    ) as cleanup_path, mock.patch.object(
+        runner, "cleanup_target_repository_issue_worktree", return_value=(0, "")
+    ) as cleanup_canonical, mock.patch.object(
+        runner, "post_issue_comment"
+    ) as post, mock.patch.object(
+        runner, "notify_task_finished"
+    ) as notify, mock.patch.object(
+        runner, "record_runner_task_picked_up", return_value=None
+    ), mock.patch.object(
+        runner, "record_runner_executor_result", return_value=None
+    ), mock.patch.object(
+        runner, "maybe_replenish_runner_queue_after_completion", return_value=True
+    ):
+        runner.process_issue(issue, workdir=str(tmp_path), source_repository="alanua/Lavalamp")
+
+    report = post.call_args.args[1]
+    assert "reason=publication_receipt_target_project_mismatch" in report
+    assert "target_publication=not_done" in report
+    assert "issue_state=publication_not_terminal" in report
+    cleanup_path.assert_not_called()
+    cleanup_canonical.assert_not_called()
+    labels.assert_any_call(13, runner.LABEL_RUNNING, runner.LABEL_BLOCKED)
+    notify.assert_called_once_with(13, "BLOCKED", mock.ANY)
 
 
 def test_skeleton_source_target_publication_branch_identity_is_unchanged() -> None:
@@ -4351,6 +4425,43 @@ def test_codegen_existing_pr_allowed_files_accepts_3523_schema_contract_scope() 
     )
 
 
+def test_codegen_allowed_files_accepts_dios_88_affirmative_task_spec_shape() -> None:
+    body = """```task
+schema: skeleton.runner_task.v1
+repo: alanua/DIOS
+base: main
+base_sha: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+task_kind: code_edit
+allowed_files:
+  - Sources/DIOSCore/TaskSpec.swift
+  - Tests/DIOSCoreTests/TaskSpecTests.swift
+payload:
+  operation: repair_existing_pr
+  task: Preserve the validated TaskSpec allowlist.
+expected_output: one protected draft PR
+```
+"""
+
+    task, extract_reason = runner.extract_runner_task(
+        body,
+        default_repository=runner.REPO,
+    )
+    allowed_files, allowed_reason = runner._codegen_publish_allowed_files(body)
+
+    assert extract_reason is None
+    assert task is not None
+    assert task.target_repository == "alanua/DIOS"
+    assert task.base == "main"
+    assert task.base_sha == "a" * 40
+    assert allowed_reason is None
+    assert allowed_files == frozenset(
+        {
+            "Sources/DIOSCore/TaskSpec.swift",
+            "Tests/DIOSCoreTests/TaskSpecTests.swift",
+        }
+    )
+
+
 def test_missing_metadata_allowed_files_infers_exactly_one_safe_task_path() -> None:
     body = """Expected Output: focused/full pytest PASS
 
@@ -4387,8 +4498,34 @@ payload:
 """
     allowed_files, reason = runner._codegen_publish_allowed_files(body)
 
+    # These paths come from a validated TaskSpec, not heuristic inference.
+    assert reason is None
+    assert allowed_files == frozenset(
+        {
+            "scripts/runner_poll_github_tasks.py",
+            "tests/test_runner_poll_github_tasks.py",
+        }
+    )
+
+
+def test_missing_metadata_allowed_files_does_not_infer_unvalidated_multiple_task_paths() -> None:
+    body = """Expected Output: focused/full pytest PASS
+
+```task
+repo: alanua/Skeleton
+task_kind: code_edit
+allowed_files:
+  - scripts/runner_poll_github_tasks.py
+  - tests/test_runner_poll_github_tasks.py
+payload:
+  operation: bounded_repair
+```
+"""
+    allowed_files, reason = runner._codegen_publish_allowed_files(body)
+
     assert allowed_files == frozenset()
     assert reason == "missing_allowed_files"
+    assert runner._recoverable_blocked_allowed_files(body) == frozenset()
 
 
 @pytest.mark.parametrize(
