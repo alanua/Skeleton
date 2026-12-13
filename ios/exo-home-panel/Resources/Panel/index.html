@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+  <title>EXO panel fixture</title>
+  <style>html,body{height:100%;margin:0;background:#111;color:#eee;font:20px -apple-system,sans-serif}main{height:100%;display:flex;align-items:center;justify-content:center;text-align:center}.card{padding:2rem;border:1px solid #444;border-radius:12px}small{display:block;color:#999;margin-top:1rem}</style>
+</head>
+<body>
+  <main><div class="card">EXO Home Panel<small id="state">offline local fixture</small></div></main>
+  <script>
+  (function () {
+    var status = document.getElementById('state');
+    window.addEventListener('exo-native-state', function (event) {
+      var state = event.detail && event.detail.result && event.detail.result.state;
+      if (state) status.textContent = state.locally_blanked ? 'locally blanked' : 'local fixture ready';
+    });
+    if (window.webkit && window.webkit.messageHandlers && window.__EXO_NATIVE__) {
+      window.webkit.messageHandlers.exoPanel.postMessage({
+        version: 1,
+        token: window.__EXO_NATIVE__.token,
+        action: 'read_state',
+        request_id: 'fixture-startup',
+        parameters: {}
+      });
+    }
+  }());
+  </script>
+</body>
+</html>
