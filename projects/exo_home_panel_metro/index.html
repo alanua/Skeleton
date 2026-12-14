@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="EXO Дім">
+  <meta name="format-detection" content="telephone=no">
+  <title>EXO — домашня панель</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main id="panel" class="panel style-metro theme-dark" aria-label="Демонстраційна домашня панель EXO">
+    <header class="topbar common-axis">
+      <div><span class="brand">EXO</span><span class="demo-badge">СИНТЕТИЧНІ ДАНІ</span></div>
+      <div class="top-actions">
+        <button id="widgets-toggle" type="button" aria-pressed="true">Віджети</button>
+        <button id="style-toggle" type="button" aria-pressed="false">Metro</button>
+        <button id="theme-toggle" type="button" aria-pressed="false">Світла</button>
+      </div>
+    </header>
+
+    <div id="connection-status" class="notice" role="status">Локальний деморежим · фізичні дії вимкнено</div>
+
+    <div id="pages" class="pages">
+      <section id="page-overview" class="page is-active" aria-label="Огляд">
+        <section class="hero common-axis" aria-label="Час і погода">
+          <div><time id="clock" class="clock">--:--</time><div id="date" class="date">Локальний час</div></div>
+          <div class="weather-now"><span class="weather-symbol" aria-hidden="true">☀</span><span id="weather-temp" class="temperature">--°</span><span id="weather-label">Немає даних</span><span id="weather-updated" class="freshness"></span></div>
+        </section>
+        <section id="widgets" class="widget-grid common-axis" aria-label="Інформаційні віджети">
+          <article class="tile"><h2>Календар <span id="calendar-updated" class="freshness"></span></h2><ol id="calendar-list" class="clean-list"></ol></article>
+          <article class="tile"><h2>Транспорт <span id="transport-updated" class="freshness"></span></h2><ol id="transport-list" class="clean-list"></ol></article>
+          <article class="tile wide"><h2>Новини <span id="news-updated" class="freshness"></span></h2><ol id="news-list" class="clean-list"></ol></article>
+        </section>
+      </section>
+
+      <section id="page-controls" class="page" aria-label="Керування">
+        <section class="controls common-axis">
+          <article class="tile control-tile">
+            <button class="menu-heading" type="button" data-menu="lights-menu" aria-expanded="true"><span>Освітлення</span><span id="lights-updated" class="freshness"></span><span aria-hidden="true">⌄</span></button>
+            <div id="lights-menu" class="expandable-menu">
+              <div id="light-list"></div>
+              <div class="master-row"><button id="lights-on" type="button">Увімкнути все</button><button id="lights-off" type="button">Вимкнути все</button></div>
+            </div>
+          </article>
+          <article class="tile control-tile">
+            <button class="menu-heading" type="button" data-menu="remote-menu" aria-expanded="true"><span>Пристрої</span><span id="remote-updated" class="freshness"></span><span aria-hidden="true">⌄</span></button>
+            <div id="remote-menu" class="expandable-menu"><div id="remote-list"></div></div>
+          </article>
+        </section>
+      </section>
+    </div>
+
+    <nav class="pager" aria-label="Сторінки"><button id="show-overview" class="is-current" type="button">Огляд</button><button id="show-controls" type="button">Керування</button></nav>
+    <footer>Лише синтетичний приклад · жодні показники не є живими · команди не надсилаються</footer>
+  </main>
+  <script src="read-model.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
