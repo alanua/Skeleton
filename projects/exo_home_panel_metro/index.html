@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+
+<html lang="uk"><head><meta charset="utf-8"/><meta content="width=device-width,initial-scale=1" name="viewport"/><meta content="yes" name="apple-mobile-web-app-capable"/><title>EXO Home Panel · Metro</title><style>
+*{box-sizing:border-box}body{margin:0;background:#202126;color:#eee;font-family:-apple-system,BlinkMacSystemFont,'Helvetica Neue',Arial,sans-serif}.stage{padding:18px;text-align:center}.hint{font-size:13px;color:#b9bac3;margin:0 0 15px}.frame{position:relative;margin:0 auto;overflow:hidden;border-radius:20px;box-shadow:0 12px 55px #0007}.screen{position:absolute;left:0;top:0;width:768px;height:1024px;overflow:hidden;transform-origin:top left;-webkit-transform-origin:top left;text-align:left;background:radial-gradient(ellipse at 9% 65%,#f8b8b2 0,transparent 28%),radial-gradient(ellipse at 80% 47%,#f2b9a2 0,transparent 52%),linear-gradient(165deg,#afb2c6 0%,#d1b4bd 36%,#b77f78 63%,#574047 86%,#372c36 100%);color:white}.stack{position:absolute;left:20px;right:20px;bottom:20px}.card{background:rgba(51,37,48,.43);border:1px solid rgba(255,255,255,.13);border-radius:29px;padding:22px;margin-top:12px;overflow:hidden}.clock{height:252px}.weather{height:228px}.transit{height:220px}.home{padding:18px 22px 20px;min-height:208px}.left{float:left;width:40%;}.right{float:right;width:58%}.time{font-size:83px;font-weight:200;letter-spacing:-4px;margin:17px 0 4px;line-height:1}.date{font-size:24px;color:#fff}.events{font-size:18px;line-height:1.55}.events b{font-size:17px;font-weight:500;display:block;margin:10px 0 1px}.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#ff997d;margin-right:8px;vertical-align:3px}.green{background:#a4e7ac}.temp{font-size:79px;font-weight:200;letter-spacing:-3px;line-height:1.2}.weathericon{width:94px;height:78px;vertical-align:middle;margin-right:6px}.muted{color:rgba(255,255,255,.76)}.wx{font-size:19px;line-height:2;text-align:right}.wx svg{width:21px;height:21px;vertical-align:-4px;margin:0 4px 0 9px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}.routecol{float:left;width:48%;font-size:18px;line-height:1.47}.routecol+ .routecol{float:right}.route-title{font-size:19px;margin-bottom:5px;font-weight:500}.route-gap{margin-top:22px}.line{display:inline-block;min-width:40px;text-align:center;border-radius:5px;padding:0 5px;background:#ffffff25;margin-right:6px;font-size:16px}.row{display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;margin:0 0 8px;gap:0}.row>*+*{margin-left:9px}button{border:0;border-radius:8px;background:rgba(255,255,255,.14);color:white;height:34px;font:inherit;cursor:pointer;padding:0 10px}button:focus{outline:2px solid #fff;outline-offset:1px}.power,.arrow{width:34px;padding:0;font-size:22px;-webkit-flex-shrink:0;flex-shrink:0}.power.on{background:#ffe5b9;color:#63503b}.slider{position:relative;height:34px;border-radius:8px;background:#ffffff14;overflow:hidden;-webkit-flex:1;flex:1;min-width:0}.fill{position:absolute;left:0;top:0;bottom:0;background:rgba(255,231,201,.40);pointer-events:none}.label{position:absolute;left:12px;right:12px;top:0;line-height:34px;font-size:17px;pointer-events:none}.pct{float:right}.slider input{position:absolute;left:0;top:0;width:100%;height:34px;margin:0;opacity:0;cursor:pointer}.details{max-height:0;overflow:hidden;opacity:0;-webkit-transition:max-height .25s ease,opacity .2s ease;transition:max-height .25s ease,opacity .2s ease}.details.open{max-height:230px;opacity:1}.modes{padding:8px 0 10px 43px;display:-webkit-flex;display:flex;-webkit-flex-wrap:wrap;flex-wrap:wrap}.mode{font-size:15px;margin:0 7px 7px 0;padding:0 14px}.mode.selected{background:#ffffff55}.master{-webkit-flex:1;flex:1;font-size:17px}.divider{height:1px;background:#ffffff26;margin:11px 0}.bottomrow{margin-bottom:0}.home-note{font-size:11px;color:#ffffffa0;position:absolute;top:4px;left:22px}.clear:after{content:'';display:block;clear:both}.demo{font-size:12px;color:#b9bac3;margin-top:12px}.small{font-size:18px}.screen.expanded .clock{height:252px}.screen.expanded .home{min-height:208px}.screen.expanded .transit{height:220px}@media print{body{background:white}.hint,.demo{display:none}}
+
+/* v0.2: compact content-driven cards, settings, and explicit trip connections. */
+.stack{min-height:938px;display:-webkit-flex;display:flex;-webkit-flex-direction:column;flex-direction:column;-webkit-justify-content:space-between;justify-content:space-between}.card{height:auto;min-height:0;padding:16px 22px 14px;margin-top:10px;-webkit-flex-shrink:0;flex-shrink:0}.clock{padding-top:19px}.clock .time{margin-top:12px}.events{line-height:1.55}.weather{padding-top:14px}.wx{line-height:1.85}.weather .small{margin-top:8px!important}.transit{padding-top:16px;padding-bottom:14px}.home{padding:14px 22px 13px;min-height:0}.screen.expanded .clock,.screen.expanded .transit{height:auto}.screen.expanded .home{min-height:0}.screen.expanded .stack{-webkit-justify-content:flex-end;justify-content:flex-end}.route-gap{margin-top:12px}.route-title{margin-bottom:5px}.trip{position:relative;padding-left:13px;margin:6px 0 0 3px;border-left:2px solid rgba(255,235,216,.63)}.trip .leg{position:relative;line-height:1.42}.trip .leg:before{content:'';position:absolute;left:-18px;top:10px;width:7px;height:7px;background:#edd4c4;border-radius:50%}.trip+.trip{margin-top:13px}.alternative{margin-top:5px}.alt-label{font-size:13px;color:#ffffffbb;margin:0 0 4px}.routecol{font-size:18px}.settings-button{position:absolute;right:20px;top:12px;width:38px;height:38px;border-radius:12px;background:rgba(51,37,48,.43);font-size:23px;padding:0;z-index:5}.settings-button svg{width:24px;height:24px;vertical-align:middle;fill:none;stroke:currentColor;stroke-width:1.8}.settings-panel{display:none;position:absolute;top:58px;right:20px;width:420px;padding:18px;background:rgba(51,37,48,.96);border:1px solid #ffffff36;border-radius:20px;z-index:6}.settings-panel.open{display:block}.settings-panel h2{font-size:22px;font-weight:500;margin:0 0 14px}.settings-panel label{display:block;padding:9px 0;font-size:18px}.settings-panel input{margin-right:9px}.settings-panel p{font-size:14px;color:#ffffffbf;margin:10px 0}.settings-panel button{margin-top:8px}.stack{min-height:944px}.stack .card[hidden]{display:none}
+
+/* v0.3: compact stack centered in the portrait screen, consistent column grid. */
+.stack{top:0;bottom:0;min-height:0;padding:0 0 0;-webkit-justify-content:center;justify-content:center;pointer-events:none}.stack .card{pointer-events:auto;margin-top:0;margin-bottom:12px}.stack .card:last-child{margin-bottom:0}.screen.expanded .stack{top:auto;bottom:100px;-webkit-justify-content:flex-end;justify-content:flex-end}.left,.routecol{width:calc(50% - 9px)}.right{width:calc(50% - 9px)}.wx{text-align:left;font-size:17px;line-height:1.55}.wx svg{margin-left:0;margin-right:6px}.wx svg:not(:first-child){margin-left:10px}.events{font-size:15px;line-height:1.55}.events b{font-size:15px;margin-top:6px}.dot{margin-right:5px;width:6px;height:6px}.routecol{font-size:17px}.clock .left{padding-top:8px}.weather .left{padding-top:8px}.settings-button{top:auto;bottom:18px;right:20px}.settings-panel{top:auto;bottom:64px}.weather .moon{color:rgba(255,255,255,.92)}
+
+/* v0.4: aligned weather metrics, transfer wait, compact calendar event. */
+.wx-pair{display:table;width:100%;table-layout:fixed}.wx-item{display:table-cell;width:50%;white-space:nowrap;vertical-align:middle}.wx-pair .wx-item svg{margin-left:0;margin-right:6px}.wx .moon{margin:0}.transfer-wait{position:relative;padding-left:46px;color:rgba(255,255,255,.70);font-size:14px;line-height:1.55}.transfer-wait:before{content:'';position:absolute;left:-17px;top:8px;width:5px;height:5px;border:1px solid #e8cdbf;border-radius:50%;background:#937678}.events>div{white-space:nowrap;font-size:15px}.events>div:last-child{letter-spacing:0}
+
+/* v0.5: full-width settings, complete event titles, compact right-aligned weather grid. */
+.stack .card:last-child{margin-bottom:12px}.stack .settings-button{position:relative;top:auto;bottom:auto;left:auto;right:auto;display:block;width:100%;height:44px;min-height:44px;margin:0;padding:0 22px;border-radius:22px;border:1px solid rgba(255,255,255,.13);background:rgba(51,37,48,.43);font-size:17px;font-weight:500;pointer-events:auto;-webkit-flex-shrink:0;flex-shrink:0;text-align:center}.settings-button svg{width:21px;height:21px;margin-right:8px;vertical-align:-5px}.settings-panel{right:20px;bottom:64px}.events>div{position:relative;padding-left:13px;white-space:normal;overflow-wrap:break-word;word-wrap:break-word}.events>div .dot{position:absolute;left:0;top:9px;margin:0}.event-text{display:block;white-space:normal;word-wrap:break-word;overflow-wrap:break-word}.events b{padding-left:0}.wx{text-align:right}.wx-pair{width:252px;margin-left:auto;margin-right:0;table-layout:fixed}.wx-item{width:50%;text-align:right;padding:0}.wx-pair .wx-item:first-child{padding-right:10px}.wx-pair .wx-item:last-child{padding-left:10px}.wx .moon,.wx>div:not(.wx-pair){text-align:right;white-space:normal}.wx svg{margin-left:0;margin-right:6px}.wx-pair .wx-item svg{margin-left:0;margin-right:6px}
+
+/* v0.6: two aligned icon axes, shared by every weather row. */
+.wx-grid{width:274px;max-width:100%;margin-left:auto;text-align:left}.wx-grid .wx-pair{width:100%;margin:0;table-layout:fixed}.wx-grid .wx-item{width:50%;text-align:left;padding:0!important;white-space:nowrap}.wx-grid .wx-pair .wx-item:last-child{padding-left:12px!important}.wx-grid>div:not(.wx-pair),.wx-grid .moon{text-align:left;white-space:normal}.wx-grid svg,.wx-grid .wx-item svg{margin-left:0;margin-right:6px;width:21px;height:21px;vertical-align:-4px}
+
+/* v0.7: justify calendar event lines, including single-line events. */
+.event-text{text-align:justify;line-height:0;font-size:0}.event-text .event-copy{font-size:15px;line-height:1.55}.event-text:after{content:'';display:inline-block;width:100%;height:0;line-height:0;font-size:0;vertical-align:top}
+
+/* v0.8: three aligned weather axes, shared right-column start. */
+.weather .right.wx{width:calc(50% - 9px);text-align:left;padding-top:5px}.wx-table{border-collapse:collapse;table-layout:fixed;width:100%;font-size:14px;line-height:1.55}.wx-table td{padding:5px 3px 5px 0;text-align:left;vertical-align:middle;white-space:normal;word-wrap:break-word}.wx-table td svg{width:17px;height:17px;margin:0 4px 0 0!important;vertical-align:-3px}.wx-table td:nth-child(3){padding-right:0}.wx-table td[colspan]{white-space:nowrap}.weather .left{padding-top:0}.weather .temp{font-size:70px}.weather .weathericon{width:85px;height:70px}
+
+/* v0.9: top anchored, shared columns, inline settings and theme. */
+.screen .stack,.screen.expanded .stack{left:40px;right:40px;top:24px;bottom:auto;min-height:0;padding:0;display:block;pointer-events:auto}
+.stack .card,.stack .card:last-child{margin:0 0 12px;padding:14px 22px;min-height:0;height:auto}
+.screen.expanded .clock,.screen.expanded .transit,.screen.expanded .home{height:auto;min-height:0}
+.left,.routecol{width:37%}.right,.routecol + .routecol,.weather .right.wx{width:61%;float:right}
+.weather .right.wx{padding-top:2px}.wx-table{font-size:14px}.wx-table td{padding-top:4px;padding-bottom:4px}
+.stack .clock .left{padding-top:5px}.clock .time{margin-top:7px}.events{line-height:1.45}.event-text .event-copy{line-height:1.45}
+.news-item{font-size:16px;line-height:1.45}.news-meta{font-size:13px;line-height:1.5}.news .route-title{margin-bottom:4px}
+.settings-wrap{border:1px solid rgba(255,255,255,.13);background:rgba(51,37,48,.43);border-radius:22px;overflow:hidden}
+.stack .settings-button{border:0;background:transparent;border-radius:0;height:42px;min-height:42px;margin:0}
+.settings-panel{display:block;position:static;width:auto;padding:0;background:transparent;border:0;border-radius:0;max-height:0;overflow:hidden;opacity:0}
+.settings-panel.open{display:block;max-height:240px;opacity:1}.settings-inner{padding:4px 22px 14px}.theme-row{display:flex;display:-webkit-flex;-webkit-align-items:center;align-items:center;-webkit-justify-content:space-between;justify-content:space-between;font-size:17px;margin-bottom:6px}.theme-row button{font-size:15px}.settings-checks{overflow:hidden}.settings-checks label{float:left;width:50%;font-size:15px;padding:5px 0}.settings-checks input{vertical-align:middle}
+.screen.dark{background:radial-gradient(ellipse at 12% 65%,#555064 0,transparent 35%),linear-gradient(165deg,#343849,#24242e 55%,#161823)}.screen.dark .card,.screen.dark .settings-wrap{background:rgba(19,20,29,.65)}
+.screen.menu-scroll{overflow-y:auto;-webkit-overflow-scrolling:touch}.screen.menu-scroll .stack{padding-bottom:24px}
+
+/* v0.10: compact settings toggle buttons. */
+.settings-inner{padding:4px 22px 12px}.theme-row{display:block;margin:0 0 7px}.theme-row button{display:block;width:100%;margin:0;height:34px;min-height:34px;font-size:15px}.settings-checks{display:-webkit-flex;display:flex;-webkit-flex-wrap:wrap;flex-wrap:wrap;margin:0 -3px}.settings-checks .widget-toggle{display:block;-webkit-flex:1 0 29%;flex:1 0 29%;height:34px;min-height:34px;margin:3px;padding:0 8px;font-size:15px;white-space:nowrap;border:1px solid rgba(255,255,255,.15);background:rgba(255,255,255,.07);opacity:.65}.settings-checks .widget-toggle[aria-pressed="true"]{background:rgba(255,237,210,.30);opacity:1;border-color:rgba(255,237,210,.45)}.settings-panel.open{max-height:180px}
+
+/* v0.11: common symmetric content gutters and shared column axis. */
+.stack .card,.stack .card:last-child{padding-left:46px;padding-right:46px}
+.settings-inner{padding-left:46px;padding-right:46px}
+.stack .settings-button{padding-left:46px;padding-right:46px}
+/* v0.12: shared centered column axis; preserve symmetric outer gutters. */
+.left,.routecol{width:48%}.right,.routecol + .routecol,.weather .right.wx{width:50%}
+.wx-table{font-size:13px}.wx-table td svg{width:15px;height:15px;margin-right:3px!important}.wx-table td{padding-right:2px}
+/* v0.14: vertically centered weather columns, typography shared with transit. */
+.stack .weather{display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;-webkit-justify-content:space-between;justify-content:space-between}
+.weather.clear:after{display:none}
+.weather .left,.weather .right.wx{float:none;-webkit-flex-shrink:0;flex-shrink:0;padding-top:0}
+.wx-table{font-size:17px;line-height:1.35;table-layout:auto}
+.wx-table td{padding-top:4px;padding-bottom:4px;white-space:nowrap;word-wrap:normal}
+.wx-table td svg{width:15px;height:15px}
+/* v0.15: compact news and reduced weather top inset. */
+.stack .weather{padding-top:7px;padding-bottom:7px}
+.stack .news{padding-top:8px;padding-bottom:8px}
+.news-brief{padding:4px 0;border-bottom:1px solid rgba(255,255,255,.15)}
+.news-brief:last-child{border-bottom:0}
+.news-headline{font-size:17px;font-weight:600;line-height:1.2}
+.news-summary{font-size:13px;line-height:1.25;color:rgba(255,255,255,.83);margin-top:2px;max-height:2.5em;overflow:hidden}
+
+/* v0.16: independent news and transit cards side by side. */
+.stack .middle-pair{display:-webkit-flex;display:flex;-webkit-align-items:stretch;align-items:stretch;margin-bottom:12px}
+.stack .middle-pair .card{width:calc(50% - 6px);margin:0;padding:14px 18px;min-width:0;height:auto;-webkit-flex:1 1 0;flex:1 1 0}
+.stack .middle-pair .transit{margin-left:12px;padding-right:18px}
+.stack .middle-pair .card[hidden]{display:none}
+.stack .middle-pair .news[hidden]+.transit{margin-left:0}
+.stack .middle-pair .routecol,.stack .middle-pair .routecol+.routecol{float:none;width:100%;font-size:15px;line-height:1.35}
+.stack .middle-pair .routecol+.routecol{margin-top:12px}
+.middle-pair .route-title{font-size:17px;margin-bottom:3px}
+.middle-pair .route-gap{margin-top:10px}
+.middle-pair .trip{margin-top:4px}.middle-pair .trip+.trip{margin-top:8px}
+.middle-pair .transfer-wait{font-size:12px;line-height:1.4}
+.middle-pair .line{font-size:14px;min-width:34px}
+.middle-pair .news-brief{padding:9px 0}.middle-pair .news-brief:first-child{padding-top:0}
+.middle-pair .news-headline{font-size:17px;line-height:1.25}
+.middle-pair .news-summary{font-size:14px;line-height:1.35;max-height:2.7em}
+/* v0.17: centered chevrons and route markers, compact news categories. */
+.home .arrow{position:relative;font-size:0;line-height:34px}
+.home .arrow:after{content:'';position:absolute;left:50%;top:50%;width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;-webkit-transform:translate(-50%,-65%) rotate(45deg);transform:translate(-50%,-65%) rotate(45deg)}
+.home .arrow[aria-expanded="true"]:after{-webkit-transform:translate(-50%,-35%) rotate(225deg);transform:translate(-50%,-35%) rotate(225deg)}
+.middle-pair .trip .leg:before,.middle-pair .transfer-wait:before{top:50%;left:-14px;-webkit-transform:translate(-50%,-50%);transform:translate(-50%,-50%)}
+.middle-pair .trip .leg:before{width:7px;height:7px}.middle-pair .transfer-wait:before{width:5px;height:5px}
+.middle-pair .news-category{font-size:11px;line-height:1.2;color:rgba(255,255,255,.66);margin-top:3px}
+.middle-pair .news-brief{padding-top:6px;padding-bottom:6px}
+
+/* v0.18: adapt internal columns to the available card width, not viewport width. */
+.stack .middle-pair .news[hidden]+.transit{width:100%;padding-left:46px;padding-right:46px}
+.stack .middle-pair .news[hidden]+.transit .routecol{float:left;width:48%;font-size:17px;line-height:1.35;margin-top:0}
+.stack .middle-pair .news[hidden]+.transit .routecol+.routecol{float:right;width:50%;margin-top:0}
+.stack .middle-pair .news[hidden]+.transit .route-title{font-size:19px}
+.stack .middle-pair .news[hidden]+.transit .line{font-size:16px;min-width:40px}
+.stack .middle-pair .news[hidden]+.transit .transfer-wait{font-size:14px}
+.stack .middle-pair .news.only-card{width:100%;padding-left:46px;padding-right:46px}
+.stack .middle-pair .news.only-card .news-summary{max-height:none}
+.stack .card[hidden]{display:none!important}
+/* v0.19: route groups separated like news; preserve the expanded two-column layout. */
+.stack .middle-pair .transit .route-gap{border-top:1px solid rgba(255,255,255,.15);margin-top:6px;padding-top:5px}
+.stack .middle-pair .transit .routecol+.routecol{border-top:1px solid rgba(255,255,255,.15);margin-top:6px;padding-top:5px}
+.stack .middle-pair .news[hidden]+.transit .routecol+.routecol{border-top:0;margin-top:0;padding-top:0}
+
+/* v0.20: compact print telemetry; hidden when no active print. */
+.print-status[hidden]{display:none!important}.print-status{border-top:1px solid rgba(255,255,255,.15);margin-top:11px;padding-top:9px;font-size:15px;line-height:1.35}.print-meta{display:-webkit-flex;display:flex;-webkit-justify-content:space-between;justify-content:space-between;-webkit-align-items:center;align-items:center;margin-bottom:6px;flex-wrap:wrap;-webkit-flex-wrap:wrap}.print-meta span{white-space:nowrap}.print-name{font-weight:500}.print-track{position:relative;height:24px;border-radius:7px;overflow:hidden;background:rgba(255,255,255,.10)}.print-fill{position:absolute;left:0;top:0;bottom:0;background:rgba(255,231,201,.40)}.print-caption{position:relative;line-height:24px;padding:0 10px;font-size:14px}.print-remaining{float:right}.print-meta svg{width:16px;height:16px;vertical-align:-3px;margin-right:4px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+/* v0.21: master controls beside lamps, compact fit without clipping. */
+.home-controls{display:-webkit-flex;display:flex;-webkit-align-items:stretch;align-items:stretch}.light-controls{-webkit-flex:1;flex:1;min-width:0}.master-controls{width:205px;margin-left:12px;padding-left:12px;border-left:1px solid rgba(255,255,255,.15);display:-webkit-flex;display:flex;-webkit-flex-direction:column;flex-direction:column;-webkit-justify-content:space-between;justify-content:space-between;-webkit-flex-shrink:0;flex-shrink:0}.master-controls .master{-webkit-flex:none;flex:none;width:100%;height:34px;font-size:14px;padding:0 4px;white-space:nowrap}.light-controls .label{font-size:15px;left:8px;right:8px}.light-controls .row:last-of-type{margin-bottom:0}.light-controls .modes{padding-left:0}.screen .stack{transform-origin:top center;-webkit-transform-origin:top center}
+
+/* Metro alternative: flat, opaque, square live tiles; existing behavior retained. */
+body{background:#202020;font-family:'Segoe UI','Helvetica Neue',Arial,sans-serif}.frame{border-radius:0;box-shadow:none}.screen,.screen.dark{background:#080808;color:#fff}.screen:not(.dark){background:#f0f0f0}.screen .stack,.screen.expanded .stack{left:24px;right:24px}.stack .card,.stack .card:last-child{border:0;border-radius:0;margin-bottom:8px;padding:14px 22px;box-shadow:none}.stack .clock,.screen.dark .clock{background:#0078b8}.stack .weather,.screen.dark .weather{background:#006b96;padding:10px 22px}.stack .middle-pair{margin-bottom:8px}.stack .middle-pair .card{border-radius:0;padding:16px 18px;width:calc(50% - 4px)}.stack .middle-pair .news,.screen.dark .middle-pair .news{background:#a83c13}.stack .middle-pair .transit,.screen.dark .middle-pair .transit{background:#087c54;margin-left:8px}.stack .middle-pair .news[hidden]+.transit{margin-left:0}.stack .home,.screen.dark .home{background:#593b91;padding:14px 22px}.stack .settings-wrap,.screen.dark .settings-wrap{border:0;border-radius:0;background:#333}.screen:not(.dark) .settings-wrap{background:#4b4b4b}.stack .settings-button{height:42px;border-radius:0;font-weight:400;text-align:left;padding:0 18px}.settings-panel,.settings-panel.open{border-radius:0}.settings-inner{padding:4px 18px 12px}.settings-checks .widget-toggle,button,.slider,.print-track,.line{border-radius:0}.power.on{background:#fff;color:#593b91}.slider{background:rgba(0,0,0,.24)}.fill,.print-fill{background:rgba(255,255,255,.48)}.mode.selected,.settings-checks .widget-toggle[aria-pressed=true]{background:#fff;color:#333;border-color:#fff}.master-controls .master{background:#ffffff24}.master-controls{width:205px}.event-text .event-copy{font-size:15px}.clock .time{font-weight:200;font-size:86px}.clock .date{font-size:23px}.weather .right.wx{width:52%}.weather .left{width:46%}.wx-table{font-size:16px}.news-headline,.route-title{font-weight:500}.news-summary,.news-category{color:#fff!important}.news-category{opacity:.82}.line{background:#ffffff2e}.tile-caption{font-size:13px;font-weight:500;line-height:1.2;letter-spacing:.3px;margin:0 0 8px;opacity:.92}.tile-caption svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;vertical-align:-3px;margin-right:6px}.clock .tile-caption,.weather .tile-caption{margin-bottom:4px}.stack .middle-pair .news[hidden]+.transit,.stack .middle-pair .news.only-card{padding-left:22px;padding-right:22px}.screen.dark .settings-wrap{background:#222}.screen.dark .card{color:white}.stack .home .print-status{margin-top:8px;padding-top:8px}.stack .home .print-track{height:24px}.stack .home .row{margin-bottom:6px}.stack .home .row:last-of-type{margin-bottom:0}.dot{background:#ffcf80}.dot.green{background:#b8ffbd}
+
+/* Metro v0.2: shared axes, route badges and balanced tile insets. */
+.stack .clock,.screen.dark .clock{background:#344a78}
+.stack .clock,.stack .weather{display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;-webkit-justify-content:space-between;justify-content:space-between;padding:14px 22px}
+.stack .clock:after,.stack .weather:after{display:none}
+.stack .clock .left,.stack .weather .left{float:none;width:46%;padding-top:0;-webkit-flex-shrink:0;flex-shrink:0}
+.stack .clock .right,.stack .weather .right.wx{float:none;width:52%;padding:0;-webkit-flex-shrink:0;flex-shrink:0}
+.clock .time{margin-top:0}.wx-table{width:100%;font-size:15px;table-layout:auto}.wx-table td:last-child{padding-right:0}
+.stack .middle-pair .transit{padding-top:16px;padding-bottom:16px}
+.middle-pair .line,.stack .middle-pair .news[hidden]+.transit .line{display:inline-block;width:38px;min-width:38px;text-align:center;padding:1px 2px;margin-right:6px;vertical-align:baseline;line-height:1.25;color:#fff;font-weight:500}
+.middle-pair .line.rail{background:#c52632}.middle-pair .line.bus{background:#7939a6}.middle-pair .line.tram{background:#f2c230;color:#242424}
+.middle-pair .alternative,.middle-pair .route-gap+div{padding-left:16px}.middle-pair .trip{margin-left:3px;padding-left:11px}.middle-pair .trip .leg:before,.middle-pair .transfer-wait:before{left:-12px}.middle-pair .transfer-wait{padding-left:44px}
+
+/* Metro v0.3: match right-column origin to transit content; equal tile bottoms. */
+.stack .clock .left,.stack .weather .left{width:calc(50% - 18px)}
+.stack .clock .right,.stack .weather .right.wx{width:calc(50% - 22px);min-width:0}
+.stack .clock,.stack .weather{padding-left:22px;padding-right:22px}
+.stack .middle-pair .card{margin-bottom:0!important;align-self:stretch;-webkit-align-self:stretch}
+.stack .middle-pair .transit{padding-left:18px;padding-right:22px}
+.wx-table{width:100%;table-layout:fixed;font-size:15px}
+.wx-table td{white-space:nowrap; padding-right:3px}
+.wx-table td:last-child{padding-right:0}
+.wx-table td[colspan]{white-space:nowrap}
+.master-controls{justify-content:initial;-webkit-justify-content:initial}
+.master-controls .master{flex:1 1 0;-webkit-flex:1 1 0;height:auto;min-height:34px}
+.master-controls .master+.master{margin-top:6px}
+/* Metro v0.4: shared measured axis and optional printer telemetry. */
+.stack .clock .right,.stack .weather .right.wx{margin-left:auto}
+.stack .clock .left,.stack .weather .left{-webkit-flex:1 1 0;flex:1 1 0;min-width:0}
+.stack .home .print-meta{-webkit-flex-wrap:nowrap;flex-wrap:nowrap; -webkit-justify-content:space-between;justify-content:space-between}
+.print-name{-webkit-flex:1;flex:1;min-width:0}
+.print-temperatures{display:-webkit-flex;display:flex;-webkit-justify-content:space-between;justify-content:space-between;-webkit-flex-shrink:0;flex-shrink:0;min-width:0}
+.print-temperatures>span{white-space:nowrap}
+.settings-panel.open{max-height:230px}
+.demo-print-toggle{width:100%;margin-top:6px;font-size:13px}
+
+/* Metro v0.5: resilient widget availability and compact temperatures. */
+.stack .middle-pair .transit .trip+.trip{margin-top:19px}
+.stack .home .print-temperatures{justify-content:flex-start;-webkit-justify-content:flex-start}
+.print-temperatures>span+span{margin-left:18px}
+.light.unavailable{opacity:.42}.light.unavailable .slider input{cursor:default}
+.light.unavailable .pct{font-size:12px}.light.unavailable button{cursor:default}
+.clock.calendar-unavailable .left{flex:1;-webkit-flex:1}.clock .events[hidden]{display:none!important}
+.settings-panel.open{max-height:420px}.demo-status{margin-top:7px}.demo-status button{font-size:12px;height:30px;margin:2px 3px 2px 0}.demo-status button[aria-pressed=false]{opacity:.45}
+.weather-status,.news-status{font-size:11px;color:#ffffffc0;margin-top:3px}.weather-hourly{font-size:11px;color:#ffffffbd;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:3px}.unavailable-copy{opacity:.68}.news-headline a{color:inherit;text-decoration:none}.news-headline a:focus{text-decoration:underline}.news-source{font-weight:600}
+</style></head><body><main class="stage"><p class="hint">EXO Home Panel · Metro v0.5 · iPad mini 1 · 768 × 1024 · портрет</p><div class="frame" id="frame"><div class="screen dark" id="screen"><div class="stack">
+<section class="card clock clear"><div class="left"><div class="time" id="clock-time">--:--</div><div class="date" id="clock-date">Локальний час</div></div><div class="right events unavailable-copy"><b>Календар</b><div><i class="dot"></i><span class="event-text"><span class="event-copy">Джерело не налаштовано</span></span></div></div></section>
+<section class="card weather clear"><div class="left"><div class="temp"><svg aria-label="Погода" class="weathericon" id="weather-icon" viewbox="0 0 100 82"><path d="M18 61a18 18 0 0 1 2-36 27 27 0 0 1 51 9 15 15 0 0 1-3 30H18z" fill="#d5d9ef"></path></svg><span id="weather-temp">—</span></div><div class="small muted" id="weather-apparent" style="margin-top:20px">Відчувається як —</div><div class="weather-status" id="weather-status">Завантаження погоди…</div></div><div class="right wx"><table aria-label="Погодні показники" class="wx-table"><colgroup><col style="width:22%"/><col style="width:22%"/><col style="width:56%"/></colgroup><tbody><tr><td>↓ <span id="weather-sunset">—</span></td><td>↑ <span id="weather-sunrise">—</span></td><td>◐ <span id="weather-moon">—</span></td></tr><tr><td>♢ <span id="weather-humidity">—</span></td><td>☂ <span id="weather-pop">—</span></td><td>☁ <span id="weather-cloud">—</span></td></tr><tr><td colspan="2">≋ <span id="weather-wind">—</span></td><td>↗ <span id="weather-direction">—</span></td></tr></tbody></table><div class="weather-hourly" id="weather-hourly">—</div></div></section>
+<div class="middle-pair" id="middle-pair"><section class="card news clear" aria-label="Новини"><div id="news-items"><article class="news-brief unavailable-copy"><div class="news-headline">Завантаження новин…</div><div class="news-summary">Перевіряємо джерела</div><div class="news-category">Новини</div></article></div><div class="news-status" id="news-status" aria-live="polite">Оновлення…</div></section><section class="card transit clear"><div class="routecol unavailable-copy"><div class="route-title">Транспорт недоступний</div><div class="alt-label">Джерело не налаштовано</div></div><div class="routecol unavailable-copy"><div class="route-title">Маршрути</div><div class="alt-label">Немає даних</div></div></section></div>
+<section class="card home" id="home"><div class="home-controls"><div class="light-controls"><div class="row light unavailable"><button class="power" disabled>⏻</button><div class="slider"><div class="fill" style="width:0%"></div><div class="label">Настільна лампа <span class="pct">Недоступно</span></div><input disabled type="range"/></div><button class="arrow" disabled></button></div><div class="row light unavailable"><button class="power" disabled>⏻</button><div class="slider"><div class="fill" style="width:0%"></div><div class="label">TV-підсвітка <span class="pct">Недоступно</span></div><input disabled type="range"/></div><button class="arrow" disabled></button></div><div class="row light unavailable"><button class="power" disabled>⏻</button><div class="slider"><div class="fill" style="width:0%"></div><div class="label">Лава-лампа <span class="pct">Недоступно</span></div><input disabled type="range"/></div><button class="arrow" disabled></button></div></div><div class="master-controls"><button class="master" disabled>Світло недоступне</button><button class="master" disabled>TV недоступний</button></div></div></section>
+<section class="settings-wrap"><button class="settings-button" disabled><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M10 2h4l.6 3a8 8 0 0 1 1.8 1l2.9-1 2 3.4-2.2 2a8 8 0 0 1 0 2.2l2.2 2-2 3.4-2.9-1a8 8 0 0 1-1.8 1L14 21h-4l-.6-3a8 8 0 0 1-1.8-1l-2.9 1-2-3.4 2.2-2a8 8 0 0 1 0-2.2l-2.2-2 2-3.4 2.9 1a8 8 0 0 1 1.8-1z"></path></svg><span>Налаштування вимкнено</span></button></section>
+</div></div></div><div class="demo">Живі погода й новини · інші джерела та фізичні дії недоступні</div></main><script src="app.js"></script></body></html>
