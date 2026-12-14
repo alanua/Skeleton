@@ -56,3 +56,12 @@ def test_missing_capability_is_not_routed() -> None:
     result, audit = router.route(task)
     assert result is None
     assert audit.status == "blocked"
+
+
+def test_metro_devices_register_read_only_state_capability() -> None:
+    registry = home_edge_v1_bootstrap_registry()
+    metro = tuple(item for item in registry.devices if item.device_id.startswith("metro-"))
+
+    assert tuple(item.device_id for item in metro) == (
+        "metro-desk", "metro-tv-backlight", "metro-lava", "metro-television")
+    assert all(tuple(cap.name for cap in item.capabilities) == ("ha.state_read",) for item in metro)

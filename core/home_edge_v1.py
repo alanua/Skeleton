@@ -248,6 +248,7 @@ def home_edge_v1_bootstrap_registry() -> DeviceRegistry:
                 portable_role=True,
                 capabilities=(
                     Capability("connectivity.health", CapabilityDomain.CONNECTIVITY),
+                    Capability("ha.state_read", CapabilityDomain.DEVICE_CONTROL),
                     Capability("ha.service_call", CapabilityDomain.DEVICE_CONTROL),
                     Capability("network.observe", CapabilityDomain.NETWORK_ADMIN),
                     Capability("service.file_status", CapabilityDomain.SERVICE_HUB),
@@ -260,9 +261,16 @@ def home_edge_v1_bootstrap_registry() -> DeviceRegistry:
         devices=(
             RegistryDevice("display-client", "human_interface", capabilities=(Capability("ui.display", CapabilityDomain.HUMAN_INTERFACE),)),
             RegistryDevice("smart-light", "home_automation", capabilities=(Capability("ha.service_call", CapabilityDomain.DEVICE_CONTROL),)),
+            RegistryDevice("metro-desk", "light", capabilities=(Capability("ha.state_read", CapabilityDomain.DEVICE_CONTROL),)),
+            RegistryDevice("metro-tv-backlight", "light", capabilities=(Capability("ha.state_read", CapabilityDomain.DEVICE_CONTROL),)),
+            RegistryDevice("metro-lava", "light", capabilities=(Capability("ha.state_read", CapabilityDomain.DEVICE_CONTROL),)),
+            RegistryDevice("metro-television", "television", capabilities=(Capability("ha.state_read", CapabilityDomain.DEVICE_CONTROL),)),
         ),
         services=(
-            RegistryService("home_assistant", "home_automation", "home-edge-role", (Capability("ha.service_call", CapabilityDomain.DEVICE_CONTROL),)),
+            RegistryService("home_assistant", "home_automation", "home-edge-role", (
+                Capability("ha.state_read", CapabilityDomain.DEVICE_CONTROL),
+                Capability("ha.service_call", CapabilityDomain.DEVICE_CONTROL),
+            )),
             RegistryService("logitech_media_server", "media", "home-edge-role", (Capability("media.play", CapabilityDomain.MEDIA_PRESENCE),)),
         ),
     )
