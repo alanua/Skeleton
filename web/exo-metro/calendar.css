@@ -1,0 +1,13 @@
+html, body { margin: 0; min-height: 100%; background: #101318; color: #fff; font: 24px/1.35 -apple-system, Helvetica, Arial, sans-serif; }
+main { max-width: 760px; margin: 0 auto; padding: 18px; }
+header { display: -webkit-box; display: flex; -webkit-box-align: center; align-items: center; -webkit-box-pack: justify; justify-content: space-between; min-height: 92px; }
+h1 { margin: 0; font-size: 1.45em; text-align: center; }
+p { margin: 4px 0 0; color: #bdc5d1; font-size: .72em; text-align: center; }
+button { min-width: 64px; min-height: 64px; border: 0; border-radius: 12px; background: #29313d; color: #fff; font-size: 42px; }
+ol { margin: 14px 0; padding: 0; list-style: none; }
+li { margin: 12px 0; padding: 18px 20px; border-left: 9px solid #65a8ff; border-radius: 8px; background: #1b212a; }
+.time { display: block; color: #bdc5d1; font-size: .78em; }
+.title { display: block; margin-top: 5px; font-size: 1.08em; overflow-wrap: break-word; }
+.green { border-color: #58c786; } .orange { border-color: #ff9f45; } .pink { border-color: #f27baa; }
+.purple { border-color: #a886e8; } .red { border-color: #ed6666; } .teal { border-color: #49c4bd; } .yellow { border-color: #e4ca4b; }
+@media (max-width: 420px) { html, body { font-size: 21px; } main { padding: 10px; } }

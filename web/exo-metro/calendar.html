@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>Kalender</title>
+  <link rel="stylesheet" href="calendar.css">
+</head>
+<body>
+  <main>
+    <header>
+      <button id="previous" aria-label="Vorheriger Tag">&#8249;</button>
+      <div><h1 id="day-title">Heute</h1><p id="status" role="status">Wird geladen …</p></div>
+      <button id="next" aria-label="Nächster Tag">&#8250;</button>
+    </header>
+    <ol id="events" aria-live="polite"></ol>
+  </main>
+  <script src="calendar.js"></script>
+</body>
+</html>
