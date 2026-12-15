@@ -953,8 +953,8 @@ private fun FamilySecurityDialog(api:HomeApi,isFullProfile:Boolean,onDismiss:()-
 
 private data class NavDef(val title:String,val icon:String)
 private data class HomeClientProfile(val name:String,val hasSk:Boolean)
-private val fullOperatorNav = listOf(NavDef("Головна","home"),NavDef("Відео","movie-open"),NavDef("Пристрої","devices"),NavDef("СК","monitor-dashboard"))
-private val familyNav = listOf(NavDef("Головна","home"),NavDef("Відео","movie-open"),NavDef("Сканувати","scanner"))
+private val fullOperatorNav = listOf(NavDef("Головна","home"),NavDef("Відео","movie-open"),NavDef("Пристрої","devices"),NavDef("СК","monitor-dashboard"),NavDef("Кава","coffee"))
+private val familyNav = listOf(NavDef("Головна","home"),NavDef("Відео","movie-open"),NavDef("Сканувати","scanner"),NavDef("Кава","coffee"))
 private fun navFor(profile:HomeClientProfile)=(if(profile.hasSk)fullOperatorNav else familyNav).map{it.copy(title=ui(it.title))}
 private fun parseHomeProfile(j:JSONObject)=HomeClientProfile(j.optString("profile","family"),j.optBoolean("has_sk",false))
 
@@ -1032,7 +1032,7 @@ private fun HomeComposeApp(sharedUrl:String?, consumeShare:()->Unit) {
             if(api.server!=null){
                 runCatching{parseHomeProfile(api.get("/api/native/profile"))}.onSuccess{latest->
                     profile=latest
-                    if(!latest.hasSk && tab>2) tab=0
+                    if(!latest.hasSk && tab>3) tab=0
                     discovered=true
                     runCatching{api.get("/api/preferences/language")}.onSuccess{lp->contentLanguage=lp.optString("content_language","uk").ifBlank{"uk"}}
                 }
@@ -1084,6 +1084,8 @@ private fun HomeComposeApp(sharedUrl:String?, consumeShare:()->Unit) {
                         else FamilyScannerScreen(api, tab==2, endpointId, mediaEndpoints, ::selectMediaEndpoint, {menu=true})
                     }
                     if(p.hasSk) PersistentTabSlot(tab==3) { SkeletonScreen(api, tab==3, endpointId, mediaEndpoints, ::selectMediaEndpoint, {menu=true}) }
+                    val coffeeTab=if(p.hasSk)4 else 3
+                    PersistentTabSlot(tab==coffeeTab) { CoffeeScreen { menu=true } }
                 } else Box(Modifier.fillMaxSize(), contentAlignment=Alignment.Center) { CircularProgressIndicator(color=Accent,strokeWidth=2.dp,modifier=Modifier.size(28.dp)) }
             }
             profile?.let { BottomNav(tab,navFor(it)) { tab=it } }
