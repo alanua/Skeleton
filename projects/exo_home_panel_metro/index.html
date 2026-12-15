@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="EXO Дім">
+  <title>EXO Home Panel · Metro</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<main class="stage"><div id="frame" class="frame"><div id="screen" class="screen">
+  <div class="stack">
+    <section class="card clock-card"><time id="clock">--:--</time><div id="date">Локальний час</div></section>
+    <section class="card information"><div><b>Погода</b><span>—</span></div><div><b>Транспорт</b><span>—</span></div><div><b>Новини</b><span>—</span></div></section>
+    <section class="card home-card" aria-label="Керування домом">
+      <div id="lighting-status" class="small-status"><span class="static-title">Освітлення · </span><span class="status-copy">стан очікується</span></div>
+      <div class="light-row"><button disabled>⏻</button><span>Настільна лампа</span><span>75%</span></div>
+      <div class="light-row"><button disabled>⏻</button><span>TV-підсвітка</span><span>100%</span></div>
+      <div class="light-row"><button disabled>⏻</button><span>Лава-лампа</span><span>0%</span></div>
+      <div class="light-row"><button disabled>⏻</button><span>Фонове світло</span><span>0%</span></div>
+      <div class="divider"></div>
+      <div id="tv-panel" class="tv-panel unavailable" aria-label="Телевізор">
+        <div class="tv-head"><span>Телевізор</span><span id="tv-status" class="small-status" role="status">Немає з’єднання</span></div>
+        <div class="transport-controls">
+          <button id="tv-back" type="button" disabled aria-label="Назад 15 секунд">↶ 15</button>
+          <button id="tv-playpause" type="button" disabled aria-label="Відтворити або призупинити">▶</button>
+          <button id="tv-forward" type="button" disabled aria-label="Вперед 15 секунд">15 ↷</button>
+        </div>
+        <input id="tv-progress" type="range" min="0" max="1" step="1" value="0" disabled aria-label="Позиція відтворення">
+        <div class="time-row"><span id="tv-remaining">--:--</span><span id="tv-total">--:--</span></div>
+      </div>
+    </section>
+  </div>
+</div></div></main>
+<script src="app.js"></script>
+</body>
+</html>
