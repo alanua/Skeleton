@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+  <title>EXO Home Panel — Demo</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main id="panel" class="panel theme-dark" aria-label="EXO Home Panel synthetic demonstration">
+    <header class="topbar">
+      <div><span class="brand">EXO</span><span class="demo-badge">SYNTHETIC DEMO</span></div>
+      <div class="top-actions">
+        <button id="widgets-toggle" class="icon-button" type="button" aria-pressed="true">Widgets</button>
+        <button id="theme-toggle" class="icon-button" type="button" aria-pressed="false">Light theme</button>
+      </div>
+    </header>
+
+    <section class="hero common-axis" aria-label="Time and weather">
+      <div class="clock-block">
+        <time id="clock" class="clock">--:--</time>
+        <div id="date" class="date">Loading local time…</div>
+      </div>
+      <div class="weather-now"><span class="weather-symbol" aria-hidden="true">☀</span><span id="weather-temp" class="temperature">--°</span><span id="weather-label">Clear</span></div>
+    </section>
+
+    <section id="widgets" class="widget-grid common-axis" aria-label="Information widgets">
+      <article class="tile calendar-tile">
+        <h2>Calendar <span class="tile-status">Today</span></h2>
+        <ol id="calendar-list" class="clean-list"></ol>
+      </article>
+      <article class="tile transport-tile">
+        <h2>Transport <span id="transport-updated" class="tile-status"></span></h2>
+        <ol id="transport-list" class="clean-list"></ol>
+      </article>
+      <article class="tile news-tile">
+        <h2>News <span class="tile-status">Demo feed</span></h2>
+        <ol id="news-list" class="clean-list"></ol>
+      </article>
+    </section>
+
+    <section class="controls common-axis" aria-label="Home controls">
+      <article class="tile control-tile">
+        <button class="menu-heading" type="button" data-menu="lights-menu" aria-expanded="true"><span>Lights</span><span aria-hidden="true">⌄</span></button>
+        <div id="lights-menu" class="expandable-menu">
+          <div class="control-row">
+            <button id="light-power" class="power-button" type="button" aria-pressed="false">Desk light off</button>
+            <label for="brightness">Brightness <output id="brightness-value">0%</output></label>
+            <input id="brightness" type="range" min="0" max="100" step="5" value="0">
+          </div>
+          <div class="preset-row" aria-label="Desk light presets">
+            <button type="button" data-preset="focus">Focus</button><button type="button" data-preset="soft">Soft</button><button type="button" data-preset="night">Night</button>
+          </div>
+        </div>
+      </article>
+
+      <article class="tile control-tile">
+        <button class="menu-heading" type="button" data-menu="remote-menu" aria-expanded="false"><span>Remote</span><span id="remote-updated" class="tile-status"></span><span aria-hidden="true">⌄</span></button>
+        <div id="remote-menu" class="expandable-menu is-collapsed">
+          <div id="remote-list"></div>
+        </div>
+      </article>
+    </section>
+
+    <footer>Fixture data only · controls do not contact devices</footer>
+  </main>
+  <script src="read-model.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
