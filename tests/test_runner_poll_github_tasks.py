@@ -12049,6 +12049,47 @@ def _prior_executor_invocation_blocked_comment(body: str) -> dict[str, object]:
     return {"author": {"login": "alanua"}, "body": report}
 
 
+@pytest.mark.parametrize("long_answer", [False, True])
+def test_blocked_codex_comment_preserves_one_time_retry_history(long_answer: bool) -> None:
+    body = _retained_dirty_issue_body(retry_override=False)
+    condition = runner.retry_condition_for_issue(
+        body, runner.ROUTE_CODE_GENERATION, None, "executor_invocation"
+    )
+    output = "RESULT: BLOCKED\nMissing prerequisite.\n"
+    if long_answer:
+        output += "x" * runner.MAX_COMMENT_LENGTH
+    output += (
+        "\nReading additional input from stdin...\nOpenAI Codex v0.167.0\nuser\n"
+        + "echoed task instructions\n" * 3000
+    )
+    comments = []
+    for attempt in (1, 2):
+        prior = runner.parse_prior_blocked_reports(comments, {"alanua"})
+        decision = runner._recoverable_blocked_self_heal_decision(
+            condition, prior, runner.evaluate_retry_policy(condition, prior), body
+        )
+        report = runner.blocked_codex_output_report(output, "BLOCKED", "issue-worktree")
+        report = runner.append_retry_fields(report, decision)
+        report = runner.append_memory_warning(report, runner.RUNNER_MEMORY_WARNING)
+        with mock.patch.object(runner, "run_command", return_value=(0, "")) as run:
+            runner.post_issue_comment(123, report)
+        posted = run.call_args.args[0][-1]
+        assert "Missing prerequisite." in posted
+        assert "echoed task instructions" not in posted
+        assert len(posted) <= runner.MAX_COMMENT_LENGTH
+        comments.append({"author": {"login": "alanua"}, "body": posted})
+        history = runner.parse_prior_blocked_reports(comments, {"alanua"})
+        assert len(history) == attempt
+        assert history[-1].retry_attempt == attempt
+        assert history[-1].condition_signature == decision.condition_signature
+
+    assert (
+        history[-1].override_token_hash == runner.RECOVERABLE_BLOCKED_SELF_HEAL_OVERRIDE_HASH
+    )
+    third = runner.evaluate_retry_policy(condition, history)
+    assert third.retry_decision == runner.BLOCK_REPEATED_REASON
+
+
 def test_retained_dirty_same_issue_retry_override_invokes_provider_in_same_worktree(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,

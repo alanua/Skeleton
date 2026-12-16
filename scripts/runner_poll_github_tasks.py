@@ -381,6 +381,7 @@ DEFAULT_WORKDIR = Path(__file__).resolve().parents[1]
 DEFAULT_WORKTREE_ROOT = Path("/home/agent/agent-dev/worktrees/skeleton")
 PROJECT_TREE_PATH = ROOT / "PROJECT_TREE.yaml"
 MAX_COMMENT_LENGTH = 60000
+BLOCKED_CODEX_OUTPUT_LIMIT = 4000
 RUNTIME_ARTIFACTS = (
     "core/__pycache__",
     "tests/__pycache__",
@@ -1569,11 +1570,11 @@ class AufmassPrivateRegistryEntry:
     run_id: str
 
 
-def truncate_comment(body: str) -> str:
-    if len(body) <= MAX_COMMENT_LENGTH:
+def truncate_comment(body: str, *, limit: int = MAX_COMMENT_LENGTH) -> str:
+    if len(body) <= limit:
         return body
     suffix = "\n\n[Runner output truncated.]"
-    return body[: MAX_COMMENT_LENGTH - len(suffix)] + suffix
+    return body[: limit - len(suffix)] + suffix
 
 
 def cleanup_runtime_artifacts(workdir: str | Path, *, strict: bool = False) -> None:
@@ -3676,6 +3677,15 @@ def blocked_final_report(report: str) -> str:
     )
 
 
+def _blocked_codex_summary(output: str) -> str:
+    # Keep the CLI transcript out of issue comments and leave room for retry
+    # metadata. The next poll uses that metadata to enforce the one-time retry.
+    answer = final_codex_answer(output, preserve_status_lines=True)
+    if not answer:
+        return "(no final answer)"
+    return truncate_comment(answer, limit=BLOCKED_CODEX_OUTPUT_LIMIT)
+
+
 def blocked_codex_output_report(
     codex_output: str,
     marker: str,
@@ -3684,7 +3694,7 @@ def blocked_codex_output_report(
     return (
         "BLOCKED: Codex output reported a blocked deliverable.\n\n"
         f"Blocked marker: {marker}\n\n"
-        f"Codex output:\n```\n{codex_output.strip()}\n```"
+        f"Codex output:\n```\n{_blocked_codex_summary(codex_output)}\n```"
         + issue_workspace_review_note(issue_workdir)
     )
 
@@ -24521,7 +24531,7 @@ def _process_issue_in_current_queue_context(
         if codex_code != 0:
             block_issue(
                 issue_number,
-                f"Codex task failed:\n```\n{codex_output}\n```"
+                f"Codex task failed:\n```\n{_blocked_codex_summary(codex_output)}\n```"
                 + issue_workspace_review_note(issue_workdir),
                 remove_label=LABEL_RUNNING,
                 runner_task=runner_task,
