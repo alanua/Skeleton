@@ -381,6 +381,7 @@ DEFAULT_WORKDIR = Path(__file__).resolve().parents[1]
 DEFAULT_WORKTREE_ROOT = Path("/home/agent/agent-dev/worktrees/skeleton")
 PROJECT_TREE_PATH = ROOT / "PROJECT_TREE.yaml"
 MAX_COMMENT_LENGTH = 60000
+BLOCKED_CODEX_OUTPUT_LIMIT = 4000
 RUNTIME_ARTIFACTS = (
     "core/__pycache__",
     "tests/__pycache__",
@@ -1569,11 +1570,11 @@ class AufmassPrivateRegistryEntry:
     run_id: str
 
 
-def truncate_comment(body: str) -> str:
-    if len(body) <= MAX_COMMENT_LENGTH:
+def truncate_comment(body: str, *, limit: int = MAX_COMMENT_LENGTH) -> str:
+    if len(body) <= limit:
         return body
     suffix = "\n\n[Runner output truncated.]"
-    return body[: MAX_COMMENT_LENGTH - len(suffix)] + suffix
+    return body[: limit - len(suffix)] + suffix
 
 
 def cleanup_runtime_artifacts(workdir: str | Path, *, strict: bool = False) -> None:
@@ -3676,6 +3677,15 @@ def blocked_final_report(report: str) -> str:
     )
 
 
+def _blocked_codex_summary(output: str) -> str:
+    # Keep the CLI transcript out of issue comments and leave room for retry
+    # metadata. The next poll uses that metadata to enforce the one-time retry.
+    answer = final_codex_answer(output, preserve_status_lines=True)
+    if not answer:
+        return "(no final answer)"
+    return truncate_comment(answer, limit=BLOCKED_CODEX_OUTPUT_LIMIT)
+
+
 def blocked_codex_output_report(
     codex_output: str,
     marker: str,
@@ -3684,7 +3694,7 @@ def blocked_codex_output_report(
     return (
         "BLOCKED: Codex output reported a blocked deliverable.\n\n"
         f"Blocked marker: {marker}\n\n"
-        f"Codex output:\n```\n{codex_output.strip()}\n```"
+        f"Codex output:\n```\n{_blocked_codex_summary(codex_output)}\n```"
         + issue_workspace_review_note(issue_workdir)
     )
 
@@ -3711,7 +3721,7 @@ def _issue_comments_via_rest(
     if code != 0:
         return None
     try:
-        parsed = json.loads(output or "[]")
+        parsed = json.loads(output)
     except json.JSONDecodeError:
         return None
     if not isinstance(parsed, list):
@@ -3719,7 +3729,7 @@ def _issue_comments_via_rest(
     normalized: list[dict[str, Any]] = []
     for comment in parsed:
         if not isinstance(comment, dict):
-            continue
+            return None
         item = dict(comment)
         user = item.get("user")
         if "author" not in item and isinstance(user, Mapping):
@@ -3788,7 +3798,9 @@ def _post_issue_comment_via_rest(issue_number: int, body: str, repository: str) 
         raise RuntimeError(f"gh REST issue comment failed:\n{output}")
 
 
-def _ready_issues_via_rest(repository: str) -> list[dict[str, Any]]:
+def _open_issues_for_label_via_rest(
+    label: str, repository: str
+) -> list[dict[str, Any]]:
     code, output = run_command(
         [
             "gh",
@@ -3799,7 +3811,7 @@ def _ready_issues_via_rest(repository: str) -> list[dict[str, Any]]:
             "-f",
             "state=open",
             "-f",
-            f"labels={LABEL_READY}",
+            f"labels={label}",
             "-f",
             "per_page=100",
         ]
@@ -3807,7 +3819,7 @@ def _ready_issues_via_rest(repository: str) -> list[dict[str, Any]]:
     if code != 0:
         raise RuntimeError(f"gh REST issue list failed for {repository}:\n{output}")
     try:
-        parsed = json.loads(output or "[]")
+        parsed = json.loads(output)
     except json.JSONDecodeError as exc:
         raise RuntimeError(
             f"gh REST issue list returned malformed JSON for {repository}"
@@ -3832,11 +3844,15 @@ def _ready_issues_via_rest(repository: str) -> list[dict[str, Any]]:
         normalized = dict(item)
         normalized["url"] = item.get("html_url") or item.get("url")
         normalized["closed"] = str(item.get("state") or "").lower() == "closed"
-        if LABEL_READY not in _issue_label_names(normalized):
+        if label not in _issue_label_names(normalized):
             continue
         if is_open_task_issue(normalized):
             issues.append(normalized)
     return issues
+
+
+def _ready_issues_via_rest(repository: str) -> list[dict[str, Any]]:
+    return _open_issues_for_label_via_rest(LABEL_READY, repository)
 
 
 def get_ready_issues() -> list[dict[str, Any]]:
@@ -6070,7 +6086,11 @@ def get_issue_comments(
     issue_number = int(issue["number"])
     queue_repository = repository or _current_queue_repository()
     if not (os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")):
-        if isinstance(comments, int) and comments > 0:
+        # gh issue list supplies a URL but no comment count. CLI authentication
+        # can still read the history, including a previous automatic retry.
+        if (isinstance(comments, int) and comments > 0) or (
+            comments is None and issue.get("url")
+        ):
             return _issue_comments_via_rest(issue_number, queue_repository)
         return []
     code, output = run_command(
@@ -15419,6 +15439,8 @@ def _queue_replenisher_issue_list_for_label(label: str) -> list[dict[str, Any]]:
         ]
     )
     if code != 0:
+        if _is_graphql_rate_limit_error(output):
+            return _open_issues_for_label_via_rest(label, REPO)
         raise RuntimeError(f"gh issue list failed:\n{output}")
     parsed = json.loads(output or "[]")
     if not isinstance(parsed, list):
@@ -23748,7 +23770,6 @@ def _recoverable_blocked_self_heal_decision(
 
 def _recoverable_blocked_issue_can_be_requeued(
     issue: Mapping[str, Any],
-    prior_comments: list[dict[str, Any]] | None,
 ) -> bool:
     if not is_open_task_issue(dict(issue)):
         return False
@@ -23775,6 +23796,9 @@ def _recoverable_blocked_issue_can_be_requeued(
         return False
     if not _recoverable_blocked_allowed_files(body):
         return False
+
+    # Only eligible issues need an additional GitHub request.
+    prior_comments = get_recoverable_blocked_issue_comments(issue)
     if prior_comments is None:
         return False
 
@@ -23804,8 +23828,7 @@ def reconcile_recoverable_blocked_codegen_issues(limit: int = 20) -> int:
         number = _queue_replenisher_issue_number(issue)
         if number is None:
             continue
-        prior_comments = get_recoverable_blocked_issue_comments(dict(issue))
-        if not _recoverable_blocked_issue_can_be_requeued(issue, prior_comments):
+        if not _recoverable_blocked_issue_can_be_requeued(issue):
             continue
         set_issue_label(number, LABEL_BLOCKED, LABEL_READY)
         reconciled += 1
@@ -24502,7 +24525,7 @@ def _process_issue_in_current_queue_context(
         if codex_code != 0:
             block_issue(
                 issue_number,
-                f"Codex task failed:\n```\n{codex_output}\n```"
+                f"Codex task failed:\n```\n{_blocked_codex_summary(codex_output)}\n```"
                 + issue_workspace_review_note(issue_workdir),
                 remove_label=LABEL_RUNNING,
                 runner_task=runner_task,

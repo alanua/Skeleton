@@ -8060,6 +8060,58 @@ def test_get_ready_issues_falls_back_to_rest_on_graphql_rate_limit() -> None:
     assert f"repos/{runner.REPO}/issues" in rest_command
 
 
+@pytest.mark.parametrize("label", [runner.LABEL_RUN_NOW, runner.LABEL_BLOCKED])
+def test_recovery_label_reads_fall_back_to_strict_rest_issues_on_graphql_quota(
+    label: str,
+) -> None:
+    issue = _queue_candidate_issue(
+        4480,
+        allowed_files=("docs/recovery.md",),
+        idempotency_key="recovery-rest-fallback",
+        labels=(runner.LABEL_AGENT_TASK, label),
+    )
+    issue.update(
+        {
+            "state": "open",
+            "html_url": f"https://github.com/{runner.REPO}/issues/4480",
+        }
+    )
+    wrong_label = dict(issue)
+    wrong_label["number"] = 4481
+    wrong_label["labels"] = [{"name": runner.LABEL_AGENT_TASK}]
+    pull = dict(issue)
+    pull["number"] = 4482
+    pull["pull_request"] = {"url": "https://api.github.com/pulls/4482"}
+
+    with mock.patch.object(
+        runner,
+        "run_command",
+        side_effect=[
+            (1, "GraphQL: API rate limit already exceeded."),
+            (0, json.dumps([issue, wrong_label, pull])),
+        ],
+    ) as run:
+        result = runner._queue_replenisher_issue_list_for_label(label)
+
+    assert [item["number"] for item in result] == [4480]
+    rest_command = run.call_args_list[1].args[0]
+    assert rest_command[:4] == ["gh", "api", "--method", "GET"]
+    assert f"labels={label}" in rest_command
+    assert "state=open" in rest_command
+
+
+def test_recovery_rest_fallback_fails_closed_on_invalid_evidence() -> None:
+    with mock.patch.object(
+        runner,
+        "run_command",
+        side_effect=[
+            (1, "GraphQL: API rate limit already exceeded."),
+            (0, json.dumps({"number": 4483})),
+        ],
+    ), pytest.raises(RuntimeError, match="non-list JSON"):
+        runner._queue_replenisher_issue_list_for_label(runner.LABEL_RUN_NOW)
+
+
 def test_registered_source_falls_back_to_rest_on_graphql_rate_limit() -> None:
     source = runner.RunnerVNextQueueSource(
         project_id="lavalamp",
@@ -11997,6 +12049,47 @@ def _prior_executor_invocation_blocked_comment(body: str) -> dict[str, object]:
     return {"author": {"login": "alanua"}, "body": report}
 
 
+@pytest.mark.parametrize("long_answer", [False, True])
+def test_blocked_codex_comment_preserves_one_time_retry_history(long_answer: bool) -> None:
+    body = _retained_dirty_issue_body(retry_override=False)
+    condition = runner.retry_condition_for_issue(
+        body, runner.ROUTE_CODE_GENERATION, None, "executor_invocation"
+    )
+    output = "RESULT: BLOCKED\nMissing prerequisite.\n"
+    if long_answer:
+        output += "x" * runner.MAX_COMMENT_LENGTH
+    output += (
+        "\nReading additional input from stdin...\nOpenAI Codex v0.167.0\nuser\n"
+        + "echoed task instructions\n" * 3000
+    )
+    comments = []
+    for attempt in (1, 2):
+        prior = runner.parse_prior_blocked_reports(comments, {"alanua"})
+        decision = runner._recoverable_blocked_self_heal_decision(
+            condition, prior, runner.evaluate_retry_policy(condition, prior), body
+        )
+        report = runner.blocked_codex_output_report(output, "BLOCKED", "issue-worktree")
+        report = runner.append_retry_fields(report, decision)
+        report = runner.append_memory_warning(report, runner.RUNNER_MEMORY_WARNING)
+        with mock.patch.object(runner, "run_command", return_value=(0, "")) as run:
+            runner.post_issue_comment(123, report)
+        posted = run.call_args.args[0][-1]
+        assert "Missing prerequisite." in posted
+        assert "echoed task instructions" not in posted
+        assert len(posted) <= runner.MAX_COMMENT_LENGTH
+        comments.append({"author": {"login": "alanua"}, "body": posted})
+        history = runner.parse_prior_blocked_reports(comments, {"alanua"})
+        assert len(history) == attempt
+        assert history[-1].retry_attempt == attempt
+        assert history[-1].condition_signature == decision.condition_signature
+
+    assert (
+        history[-1].override_token_hash == runner.RECOVERABLE_BLOCKED_SELF_HEAL_OVERRIDE_HASH
+    )
+    third = runner.evaluate_retry_policy(condition, history)
+    assert third.retry_decision == runner.BLOCK_REPEATED_REASON
+
+
 def test_retained_dirty_same_issue_retry_override_invokes_provider_in_same_worktree(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
@@ -12192,6 +12285,89 @@ def test_reconcile_recoverable_blocked_codegen_issue_requeues_only_label() -> No
     post.assert_not_called()
 
 
+def test_reconcile_blocked_recovery_fetches_comments_only_after_local_gates() -> None:
+    body = _retained_dirty_issue_body(retry_override=False)
+    eligible = {
+        "number": 4024,
+        "title": "Eligible blocked recovery",
+        "body": body,
+        "state": "OPEN",
+        "closed": False,
+        "labels": [
+            {"name": runner.LABEL_AGENT_TASK},
+            {"name": runner.LABEL_BLOCKED},
+        ],
+    }
+    needs_operator = dict(eligible)
+    needs_operator["number"] = 4025
+    needs_operator["labels"] = [
+        *eligible["labels"],
+        {"name": next(iter(runner.QUEUE_REPLENISHER_NEEDS_OPERATOR_LABELS))},
+    ]
+    terminal = dict(eligible)
+    terminal["number"] = 4026
+    terminal["labels"] = [*eligible["labels"], {"name": runner.LABEL_DONE}]
+    comments = [_prior_executor_invocation_blocked_comment(body)]
+
+    with mock.patch.object(
+        runner,
+        "_queue_replenisher_issue_list_for_label",
+        return_value=[needs_operator, terminal, eligible],
+    ), mock.patch.object(
+        runner, "get_recoverable_blocked_issue_comments", return_value=comments
+    ) as get_comments, mock.patch.object(runner, "set_issue_label") as set_label:
+        count = runner.reconcile_recoverable_blocked_codegen_issues()
+
+    assert count == 1
+    get_comments.assert_called_once_with(dict(eligible))
+    set_label.assert_called_once_with(4024, runner.LABEL_BLOCKED, runner.LABEL_READY)
+
+
+def test_requeued_rest_issue_reads_retry_history_with_gh_auth_without_token_env(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    body = _retained_dirty_issue_body(retry_override=False)
+    issue = {
+        "number": 4027,
+        "title": "REST blocked recovery",
+        "body": body,
+        "state": "open",
+        "closed": False,
+        "comments": 1,
+        "labels": [
+            {"name": runner.LABEL_AGENT_TASK},
+            {"name": runner.LABEL_BLOCKED},
+        ],
+    }
+    comments = [_prior_executor_invocation_blocked_comment(body)]
+    monkeypatch.delenv("GH_TOKEN", raising=False)
+    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+
+    with mock.patch.object(
+        runner, "_queue_replenisher_issue_list_for_label", return_value=[issue]
+    ), mock.patch.object(
+        runner,
+        "run_command",
+        return_value=(0, json.dumps({"comments": comments})),
+    ) as run, mock.patch.object(runner, "set_issue_label") as set_label:
+        count = runner.reconcile_recoverable_blocked_codegen_issues()
+
+    assert count == 1
+    run.assert_called_once_with(
+        [
+            "gh",
+            "issue",
+            "view",
+            "4027",
+            "--repo",
+            runner.REPO,
+            "--json",
+            "comments",
+        ]
+    )
+    set_label.assert_called_once_with(4027, runner.LABEL_BLOCKED, runner.LABEL_READY)
+
+
 def test_recoverable_blocked_comment_history_helper_uses_gh_cli(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -12247,6 +12423,38 @@ def test_get_issue_comments_uses_gh_cli_with_token(
             "comments",
         ]
     )
+
+
+@pytest.mark.parametrize("reply", ["", "not-json", "[null]", None])
+def test_ready_issue_missing_comment_count_fails_closed_on_unavailable_history(
+    monkeypatch: pytest.MonkeyPatch, reply: str | None
+) -> None:
+    monkeypatch.delenv("GH_TOKEN", raising=False)
+    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+    issue = {"number": 4027, "url": f"https://github.com/{runner.REPO}/issues/4027"}
+    with mock.patch.object(runner, "run_command", return_value=(int(reply is None), reply or "")):
+        assert runner.get_issue_comments(issue) is None
+
+
+def test_ready_issue_without_comment_count_recovers_cli_retry_history(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("GH_TOKEN", raising=False)
+    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+    body = _retained_dirty_issue_body(retry_override=False)
+    issue = {"number": 4027, "url": f"https://github.com/{runner.REPO}/issues/4027", "body": body}
+    comment = _prior_executor_invocation_blocked_comment(body)
+    comment["user"] = comment.pop("author")
+    with mock.patch.object(
+        runner, "run_command", side_effect=[(0, json.dumps([issue])), (0, json.dumps([comment]))]
+    ) as run:
+        ready = runner.get_ready_issues()
+        comments = runner.get_issue_comments(ready[0])
+    assert f"repos/{runner.REPO}/issues/4027/comments" in run.call_args.args[0]
+    assert comments is not None
+    prior = runner.parse_prior_blocked_reports(comments, {"alanua"})
+    assert len(prior) == 1
+    assert prior[0].retry_attempt == 1
 
 
 def test_get_issue_comments_uses_rest_for_known_history_without_env_token(
