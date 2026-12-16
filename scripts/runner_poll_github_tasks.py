@@ -3721,7 +3721,7 @@ def _issue_comments_via_rest(
     if code != 0:
         return None
     try:
-        parsed = json.loads(output or "[]")
+        parsed = json.loads(output)
     except json.JSONDecodeError:
         return None
     if not isinstance(parsed, list):
@@ -3729,7 +3729,7 @@ def _issue_comments_via_rest(
     normalized: list[dict[str, Any]] = []
     for comment in parsed:
         if not isinstance(comment, dict):
-            continue
+            return None
         item = dict(comment)
         user = item.get("user")
         if "author" not in item and isinstance(user, Mapping):
@@ -3819,7 +3819,7 @@ def _open_issues_for_label_via_rest(
     if code != 0:
         raise RuntimeError(f"gh REST issue list failed for {repository}:\n{output}")
     try:
-        parsed = json.loads(output or "[]")
+        parsed = json.loads(output)
     except json.JSONDecodeError as exc:
         raise RuntimeError(
             f"gh REST issue list returned malformed JSON for {repository}"
@@ -6086,7 +6086,11 @@ def get_issue_comments(
     issue_number = int(issue["number"])
     queue_repository = repository or _current_queue_repository()
     if not (os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")):
-        if isinstance(comments, int) and comments > 0:
+        # gh issue list supplies a URL but no comment count. CLI authentication
+        # can still read the history, including a previous automatic retry.
+        if (isinstance(comments, int) and comments > 0) or (
+            comments is None and issue.get("url")
+        ):
             return _issue_comments_via_rest(issue_number, queue_repository)
         return []
     code, output = run_command(
@@ -23766,36 +23770,6 @@ def _recoverable_blocked_self_heal_decision(
 
 def _recoverable_blocked_issue_can_be_requeued(
     issue: Mapping[str, Any],
-    prior_comments: list[dict[str, Any]] | None,
-) -> bool:
-    if not _recoverable_blocked_issue_is_locally_eligible(issue):
-        return False
-    if prior_comments is None:
-        return False
-
-    body = str(issue.get("body") or "")
-    prior_reports = parse_prior_blocked_reports(
-        prior_comments,
-        trusted_runner_comment_authors(),
-    )
-    condition = retry_condition_for_issue(
-        body,
-        ROUTE_CODE_GENERATION,
-        None,
-        "executor_invocation",
-    )
-    evaluated = evaluate_retry_policy(condition, prior_reports)
-    healed = _recoverable_blocked_self_heal_decision(
-        condition,
-        prior_reports,
-        evaluated,
-        body,
-    )
-    return healed.retry_decision == ALLOW_ONE_TIME_OVERRIDE
-
-
-def _recoverable_blocked_issue_is_locally_eligible(
-    issue: Mapping[str, Any],
 ) -> bool:
     if not is_open_task_issue(dict(issue)):
         return False
@@ -23822,7 +23796,30 @@ def _recoverable_blocked_issue_is_locally_eligible(
         return False
     if not _recoverable_blocked_allowed_files(body):
         return False
-    return True
+
+    # Only eligible issues need an additional GitHub request.
+    prior_comments = get_recoverable_blocked_issue_comments(issue)
+    if prior_comments is None:
+        return False
+
+    prior_reports = parse_prior_blocked_reports(
+        prior_comments,
+        trusted_runner_comment_authors(),
+    )
+    condition = retry_condition_for_issue(
+        body,
+        ROUTE_CODE_GENERATION,
+        None,
+        "executor_invocation",
+    )
+    evaluated = evaluate_retry_policy(condition, prior_reports)
+    healed = _recoverable_blocked_self_heal_decision(
+        condition,
+        prior_reports,
+        evaluated,
+        body,
+    )
+    return healed.retry_decision == ALLOW_ONE_TIME_OVERRIDE
 
 
 def reconcile_recoverable_blocked_codegen_issues(limit: int = 20) -> int:
@@ -23831,10 +23828,7 @@ def reconcile_recoverable_blocked_codegen_issues(limit: int = 20) -> int:
         number = _queue_replenisher_issue_number(issue)
         if number is None:
             continue
-        if not _recoverable_blocked_issue_is_locally_eligible(issue):
-            continue
-        prior_comments = get_recoverable_blocked_issue_comments(dict(issue))
-        if not _recoverable_blocked_issue_can_be_requeued(issue, prior_comments):
+        if not _recoverable_blocked_issue_can_be_requeued(issue):
             continue
         set_issue_label(number, LABEL_BLOCKED, LABEL_READY)
         reconciled += 1

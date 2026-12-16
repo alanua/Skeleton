@@ -12425,6 +12425,38 @@ def test_get_issue_comments_uses_gh_cli_with_token(
     )
 
 
+@pytest.mark.parametrize("reply", ["", "not-json", "[null]", None])
+def test_ready_issue_missing_comment_count_fails_closed_on_unavailable_history(
+    monkeypatch: pytest.MonkeyPatch, reply: str | None
+) -> None:
+    monkeypatch.delenv("GH_TOKEN", raising=False)
+    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+    issue = {"number": 4027, "url": f"https://github.com/{runner.REPO}/issues/4027"}
+    with mock.patch.object(runner, "run_command", return_value=(int(reply is None), reply or "")):
+        assert runner.get_issue_comments(issue) is None
+
+
+def test_ready_issue_without_comment_count_recovers_cli_retry_history(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("GH_TOKEN", raising=False)
+    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+    body = _retained_dirty_issue_body(retry_override=False)
+    issue = {"number": 4027, "url": f"https://github.com/{runner.REPO}/issues/4027", "body": body}
+    comment = _prior_executor_invocation_blocked_comment(body)
+    comment["user"] = comment.pop("author")
+    with mock.patch.object(
+        runner, "run_command", side_effect=[(0, json.dumps([issue])), (0, json.dumps([comment]))]
+    ) as run:
+        ready = runner.get_ready_issues()
+        comments = runner.get_issue_comments(ready[0])
+    assert f"repos/{runner.REPO}/issues/4027/comments" in run.call_args.args[0]
+    assert comments is not None
+    prior = runner.parse_prior_blocked_reports(comments, {"alanua"})
+    assert len(prior) == 1
+    assert prior[0].retry_attempt == 1
+
+
 def test_get_issue_comments_uses_rest_for_known_history_without_env_token(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
