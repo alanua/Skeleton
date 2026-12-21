@@ -1,0 +1,24 @@
+{
+  "schema": "skeleton.exo_panel_overlay.v1",
+  "fragments_dir": "../../../web/exo-appearance-overlay/fragments",
+  "inputs": [
+    {
+      "target": "panel",
+      "source": "tests/fixtures/exo_panel_overlay/panel.html",
+      "sha256": "d942def443375292f507e23c170e115791b6d680238d44fce0b42d659f8c84ec",
+      "output": "panel.candidate.html"
+    },
+    {
+      "target": "server_final_response",
+      "source": "tests/fixtures/exo_panel_overlay/server.py.txt",
+      "sha256": "9c76737bbebe0d0482cec9ca32220d1ec1558e1bc690d7f84e9fd5507ed3124e",
+      "output": "server.candidate.py.txt"
+    }
+  ],
+  "operations": [
+    {"id": "settings-control", "target": "panel", "anchor": "<!-- SETTINGS_CONTENT -->", "position": "after", "fragment": "settings.html"},
+    {"id": "theme-persistence", "target": "panel", "anchor": "/* THEME_PERSIST_HOOK */", "position": "after", "fragment": "theme-save.js"},
+    {"id": "appearance-behavior", "target": "panel", "anchor": "<!-- PANEL_SCRIPT_END -->", "position": "after", "fragment": "appearance.js"},
+    {"id": "final-css-order", "target": "server_final_response", "anchor": "    # FINAL_RESPONSE_OVERLAY_HOOK", "position": "after", "fragment": "final.css"}
+  ]
+}

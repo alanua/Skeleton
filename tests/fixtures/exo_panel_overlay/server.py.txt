@@ -1,0 +1,5 @@
+def render_final_response(panel_html):
+    response = panel_html
+    response += '<style id="server-final-css">.card{border-radius:0}.screen{min-width:560px}</style>'
+    # FINAL_RESPONSE_OVERLAY_HOOK
+    return response
