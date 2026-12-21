@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>EXO Knockout comparison fixture</title>
+<link rel="stylesheet" href="generated/assets/pure-3.1.0.min.css"><link rel="stylesheet" href="generated/assets/pure-grids-responsive-3.1.0.min.css"><link rel="stylesheet" href="candidate.css"></head>
+<body><main id="screen" class="exo-panel" data-bind="css: { offline: offline }">
+<section id="weather" class="exo-card weather" data-widget="weather">
+  <div class="pure-g"><div class="pure-u-1 pure-u-md-1-3 current"><h2>Weather</h2><strong data-bind="text: temperature"></strong><p data-bind="text: weatherText"></p><p data-bind="text: freshness"></p></div>
+  <div class="pure-u-1 pure-u-md-2-3 details"><div class="pure-g hourly" data-bind="foreach: hourly"><div class="pure-u-1-3 pure-u-md-1-5 cell"><span data-bind="text: time"></span><strong data-bind="text: value"></strong></div></div>
+  <div class="pure-g metrics" data-bind="foreach: metrics"><div class="pure-u-1-3 pure-u-md-1-5 cell"><span data-bind="text: label"></span><strong data-bind="text: value"></strong></div></div></div></div>
+</section>
+<div class="pure-g columns"><div class="pure-u-1 pure-u-md-1-2 column"><section class="exo-card" id="calendar"><h2>Calendar</h2><select><option>Family calendar</option></select><p data-bind="text: calendar"></p></section><section class="exo-card" id="transit"><h2>Transit</h2><p data-bind="text: transit"></p></section><section class="exo-card" id="news"><h2>News</h2><p data-bind="text: news"></p></section></div>
+<div class="pure-u-1 pure-u-md-1-2 column"><section class="exo-card" id="lights"><h2>Lights</h2><div data-bind="foreach: lights"><div class="light-row"><label data-bind="text: name, attr: { for: id }"></label><input type="range" min="0" max="100" data-bind="value: value, valueUpdate: 'input', attr: { id: id }, event: { change: $parent.release }"><output data-bind="text: value"></output><span>%</span><span class="status" data-bind="text: status"></span></div></div><p class="error" data-bind="text: error"></p></section><section class="exo-card" id="tv"><h2>TV</h2><button>Play</button><button>Volume</button></section><section class="exo-card" id="printer"><h2>Printer</h2><button>Refresh</button></section></div></div>
+</main><script src="generated/assets/knockout-3.5.3.js"></script><script src="candidate.js"></script></body></html>

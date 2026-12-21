@@ -1,0 +1,12 @@
+/* Candidate geometry: PureCSS 3.1.0 responsive grid only; no CSS Grid or network imports. */
+html { -webkit-text-size-adjust: 100%; } body { margin: 0; overflow-x: hidden; background: #18212b; color: #f5f7fa; font: 16px/1.35 sans-serif; }
+.exo-panel { box-sizing: border-box; max-width: 1180px; margin: auto; padding: 16px; } .exo-panel * { box-sizing: border-box; }
+.exo-card { min-width: 0; margin: 0 8px 16px; padding: 16px; background: #243241; border-radius: 4px; }
+.weather .current { padding-right: 16px; } .weather .details { border-left: 1px solid #53677b; padding-left: 16px; }
+.cell { min-width: 0; padding: 7px 4px; text-align: center; overflow-wrap: anywhere; } .cell span, .cell strong { display: block; min-height: 1.4em; }
+.column { min-width: 0; } .light-row { display: flex; flex-wrap: wrap; align-items: center; min-height: 52px; border-top: 1px solid #53677b; }
+.light-row label { flex: 1 1 9em; overflow-wrap: anywhere; } .light-row input { flex: 2 1 12em; min-width: 100px; } .light-row output { min-width: 3ch; text-align: right; }
+.light-row .status { flex: 0 0 4em; text-align: right; } input, select, button { min-height: 44px; font-size: 16px; } .error { min-height: 1.4em; color: #ffb3b3; }
+.offline .exo-card { outline: 2px solid #d88; }
+@media (max-width: 767px) { .exo-panel { padding: 10px 2px; } .exo-card { margin-bottom: 10px; padding: 12px; } .weather .current { padding-right: 0; } .weather .details { margin-top: 8px; padding: 8px 0 0; border-left: 0; border-top: 1px solid #53677b; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; } }
