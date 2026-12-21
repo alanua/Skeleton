@@ -1,0 +1,7 @@
+<!doctype html><html><body><main id="screen" class="screen"><section class="card clock">Clock</section><section class="card weather">Weather</section><section class="card news">News</section><section class="card home">Controls</section><section class="settings-wrap"><div class="settings-inner">
+<!-- SETTINGS_CONTENT -->
+<button id="theme-toggle" style="display:none">Theme</button></div></section></main><script>(function(){var screen=document.getElementById('screen'),theme=document.getElementById('theme-toggle');theme.addEventListener('click',function(){var dark=screen.classList.toggle('dark');theme.setAttribute('aria-pressed',String(dark));
+/* THEME_PERSIST_HOOK */
+});window.providerPoll=function(){};window.controlHandler=function(){return 'verified-only'};}());</script>
+<!-- PANEL_SCRIPT_END -->
+</body></html>
