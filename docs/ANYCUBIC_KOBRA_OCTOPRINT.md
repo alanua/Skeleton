@@ -20,6 +20,48 @@ USB passthrough must use the stable by-id path rather than a changing `/dev/ttyU
 
 OctoPrint is intended to expose read-only connection state, nozzle temperature, bed temperature, job/progress, and job history telemetry to Skeleton and Home Assistant. Skeleton/HA may use that telemetry for status and notifications. Telemetry declarations do not grant print, leveling, printer-control, or Home Assistant mutation authority.
 
+### EXO Metro read-only status projection
+
+The source-only projection contract is implemented in
+`core/home_edge/octoprint_status.py`; the guarded ES5 integration patch is
+`web/exo-metro/printer-status.js`. Its exact provider provenance is the
+registered server-local Home Edge/OctoPrint path, represented by
+`registered_home_edge_octoprint`. It is not a second executor. The browser
+performs only a credentialed same-origin `GET` of
+`/api/exo/metro/printer/status`; it never contacts OctoPrint and receives no
+OctoPrint credential, file/job name, hardware key, network address, or other
+personal/private metadata.
+
+The endpoint contract is session-gated, `GET`-only, `no-store`, and returns a
+bounded normalized shape. A fresh `printing` or `paused` active job is visible.
+Idle, offline, error, stale, malformed, wrong-source, and denied responses hide
+the section. Progress is restricted to 0–100 percent, remaining time is
+optional and bounded to seven days, and invalid/unknown actual temperatures
+are omitted rather than synthesized. The ES5 client polls at 15 seconds after
+success and exponentially backs off to at most 120 seconds after failures.
+It binds only when the complete retained Metro DOM ID set exists and creates no
+elements, so a hidden idle state does not shift layout.
+
+This repository does **not** contain an approved live OctoPrint read adapter or
+the deployable canonical Metro server/panel source. Those are explicit runtime
+prerequisites. A future separately approved integration must mount
+`OctoPrintStatusEndpoint` in that existing server, supply its existing session
+verifier, implement `RegisteredOctoPrintReadAdapter` through the canonical
+registered Home Edge path, and splice the guarded script into the actual panel.
+Credentials must remain in server-local secret storage. Until all prerequisites
+are present, production status remains hidden; no placeholder or demo telemetry
+is allowed.
+
+Acceptance requires synthetic coverage of fresh printing and paused states,
+idle/offline/error/stale/malformed data, disconnected source, unknown duration,
+bad temperatures, session denial, identity failure, privacy fields, ES5
+rendering, and hidden-state layout behavior. It also requires a runtime review
+confirming the provider path and exact panel IDs before deployment. Rollback is
+to unmount the read-only endpoint and remove the guarded script include; no
+printer state changes. The factory firmware, identity checks, and Hotbed NTC
+safety gate remain unchanged and closed unless their existing independent
+physical-verification contract is satisfied.
+
 ## Hotbed NTC safety gate
 
 Autonomous or unattended printing and bed leveling are forbidden until healthy bed-thermistor operation has been physically verified with fresh, complete evidence. The historical Hotbed NTC abnormal occurred during bed leveling, so labeling one static reading `physically_verified` must not clear the gate. Physical verification has three required components:
