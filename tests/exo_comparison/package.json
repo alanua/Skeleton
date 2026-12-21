@@ -1,0 +1,15 @@
+{
+  "name": "exo-offline-comparison-5174",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "prepare:assets": "node prepare-assets.cjs",
+    "test": "git cat-file -p fdcb834d45e69bcddd1309c57a617058f63868a1 | git hash-object --stdin | grep -qx fdcb834d45e69bcddd1309c57a617058f63868a1 && git cat-file -p fcbda2f0142763730b0fd238e83f253c16fc9ab7 | git hash-object --stdin | grep -qx fcbda2f0142763730b0fd238e83f253c16fc9ab7 && git cat-file -p 0cad4b21ff491c5fb640e425a945b1f7ec0c4d9e | git hash-object --stdin | grep -qx 0cad4b21ff491c5fb640e425a945b1f7ec0c4d9e && git cat-file -p fdcb834d45e69bcddd1309c57a617058f63868a1 | node node-regression.test.cjs && node validate-inputs.cjs",
+    "browser": "node browser-comparison.cjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.57.0",
+    "knockout": "3.5.3",
+    "purecss": "3.1.0"
+  }
+}
