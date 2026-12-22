@@ -669,7 +669,32 @@ PR_BRANCH_VALIDATION_PROFILES = {
             "tests/test_time_ledger.py",
         ),
     ),
+    # Commands for the path-selected profiles are completed from the exact
+    # changed-file set by _validation_policy().  They are deliberately not
+    # accepted from issue prose.
+    "docs_only": (),
+    "exo_panel_focused": (),
 }
+VALIDATION_EXPLICIT_FULL_GATE_PROFILES = frozenset(
+    {"full_pytest", "runner_exact_base", "knowledge_intake", "time_ledger_stage1"}
+)
+VALIDATION_DOC_SUFFIXES = frozenset({".md", ".mdx", ".rst", ".txt"})
+VALIDATION_EXO_PANEL_SUFFIXES = frozenset(
+    {".js", ".mjs", ".cjs", ".css", ".html", ".json"}
+)
+VALIDATION_EXO_SHARED_PARTS = frozenset(
+    {
+        "api", "auth", "backend", "config", "core", "database", "db",
+        "dependencies", "migrations", "runner", "schema", "security",
+        "server", "shared",
+    }
+)
+VALIDATION_DEPENDENCY_FILES = frozenset(
+    {
+        "package.json", "package-lock.json", "npm-shrinkwrap.json",
+        "pnpm-lock.yaml", "yarn.lock", "pyproject.toml", "requirements.txt",
+    }
+)
 VALIDATE_PR_BRANCH_ROUTE_SAFE_EXCEPTIONS = (
     OSError,
     subprocess.SubprocessError,
@@ -1405,6 +1430,16 @@ class PrBranchValidationRequest:
     expected_base_sha: str
     profile: str
     allowed_files: frozenset[str]
+    policy_receipt: str | None = None
+
+
+@dataclass(frozen=True)
+class ValidationPolicy:
+    profile: str
+    reason: str
+    commands: tuple[tuple[str, ...], ...]
+    receipt: str
+    reuse_permitted: bool
 
 
 @dataclass(frozen=True)
@@ -12420,6 +12455,7 @@ def _pr_branch_validation_metadata(
     expected_head_sha = _body_field(metadata, "Expected Head SHA")
     expected_base_sha = _body_field(metadata, "Expected Base SHA")
     profile = _body_field(metadata, "Validation Profile") or "full_pytest"
+    policy_receipt = _body_field(metadata, "Validation Policy Receipt")
     allowed_files, allowed_files_reason = _issue_publish_allowed_files(metadata)
     if repository not in ALLOWED_TARGET_REPOSITORIES:
         return None, "unsupported_repository"
@@ -12436,6 +12472,8 @@ def _pr_branch_validation_metadata(
         return None, "invalid_expected_base_sha"
     if profile not in PR_BRANCH_VALIDATION_PROFILES:
         return None, "unsupported_validation_profile"
+    if policy_receipt is not None and re.fullmatch(r"[0-9a-f]{64}", policy_receipt) is None:
+        return None, "invalid_validation_policy_receipt"
     if allowed_files_reason is not None:
         return None, allowed_files_reason
     return (
@@ -12450,6 +12488,7 @@ def _pr_branch_validation_metadata(
             expected_base_sha=expected_base_sha.lower(),
             profile=profile,
             allowed_files=allowed_files,
+            policy_receipt=policy_receipt,
         ),
         None,
     )
@@ -12734,6 +12773,7 @@ def _validate_pr_branch_continuation_body(
     source_issue: int,
     source_repository: str,
     allowed_files: tuple[str, ...],
+    validation_policy: ValidationPolicy,
     idempotency_key: str,
 ) -> str:
     return "\n".join(
@@ -12750,7 +12790,8 @@ def _validate_pr_branch_continuation_body(
             f"Pull Request: {pr_number}",
             f"Expected Head SHA: {head_sha}",
             f"Expected Base SHA: {base_sha}",
-            "Validation Profile: full_pytest",
+            f"Validation Profile: {validation_policy.profile}",
+            f"Validation Policy Receipt: {validation_policy.receipt}",
             f"Source Repository: {source_repository}",
             f"Source Issue: {source_issue}",
             "",
@@ -12953,6 +12994,13 @@ def ensure_codegen_pr_validation_continuation(
     if _pr_branch_validation_binding(reread_pr_state) != pr_binding:
         raise RuntimeError("produced_pr_state_drifted")
 
+    validation_policy = _validation_policy(
+        repository=repository,
+        head_sha=head_sha,
+        base_sha=base_sha,
+        changed_files=changed_files,
+    )
+
     idempotency_key = _continuation_issue_idempotency_key(
         repository, pr_number, head_sha, base_sha
     )
@@ -12979,6 +13027,7 @@ def ensure_codegen_pr_validation_continuation(
         source_issue=source_issue,
         source_repository=_current_queue_repository(),
         allowed_files=changed_files,
+        validation_policy=validation_policy,
         idempotency_key=idempotency_key,
     )
     issue_number = _create_validation_continuation_issue(
@@ -13449,12 +13498,14 @@ def _validation_command_receipt_lines(
         f"validation_command_text={_validation_command_text(command)}",
         f"exit_code={exit_code}",
         f"status={status}",
-        f"validation_output_tail={_validation_receipt_value(_bounded_validation_command_output(output), limit=VALIDATION_FAILED_OUTPUT_LIMIT)}",
     ]
     totals = _validation_pytest_totals(output)
     if totals is not None:
         lines.append(f"validation_pytest_totals={totals}")
     if exit_code != 0:
+        lines.append(
+            f"validation_output_tail={_validation_receipt_value(_bounded_validation_command_output(output), limit=VALIDATION_FAILED_OUTPUT_LIMIT)}"
+        )
         lines.extend(_missing_dependency_module_lines(output))
         lines.append(
             f"validation_failure_phase={_validation_failure_phase(command, output, exit_code)}"
@@ -13652,6 +13703,118 @@ def _validation_profile_commands(
             )
         )
     return tuple(commands)
+
+
+def _validation_policy(
+    *,
+    repository: str,
+    head_sha: str,
+    base_sha: str,
+    changed_files: tuple[str, ...] | list[str],
+) -> ValidationPolicy:
+    """Select commands solely from the immutable base/head file delta.
+
+    Any path which is empty, unsafe, ambiguous, or outside a narrow allowlist
+    deliberately falls back to the full suite.  Command arguments are assembled
+    only from validated paths and fixed tokens; issue text is never executable.
+    """
+    files = tuple(sorted(dict.fromkeys(changed_files)))
+    safe = bool(files) and all(_safe_changed_file(path) == path for path in files)
+    profile = "full_pytest"
+    reason = "unclassified_or_shared_change"
+    commands: tuple[tuple[str, ...], ...] = PR_BRANCH_VALIDATION_PROFILES[profile]
+    reuse_permitted = False
+
+    if safe and all(
+        (path.startswith("docs/") or Path(path).name.lower().startswith("readme"))
+        and Path(path).suffix.lower() in VALIDATION_DOC_SUFFIXES
+        for path in files
+    ):
+        profile = "docs_only"
+        reason = "documentation_only_change"
+        commands = (("git", "diff", "--check", "{validated_base_sha}...HEAD"),)
+        reuse_permitted = True
+    elif safe:
+        lowered_repository = repository.lower()
+        source_files = tuple(path for path in files if not path.startswith("tests/"))
+        test_files = tuple(path for path in files if path.startswith("tests/"))
+        all_parts = {part.lower() for path in files for part in Path(path).parts}
+        has_exo_identity = "exo" in lowered_repository or "exo" in all_parts or any(
+            "exo" in Path(path).name.lower() for path in files
+        )
+        has_panel_identity = any(
+            marker in path.lower()
+            for path in files
+            for marker in ("panel", "preset", "transform")
+        )
+        no_shared_change = (
+            not (all_parts & VALIDATION_EXO_SHARED_PARTS)
+            and not any(Path(path).name.lower() in VALIDATION_DEPENDENCY_FILES for path in files)
+        )
+        source_allowed = bool(source_files) and all(
+            Path(path).suffix.lower() in VALIDATION_EXO_PANEL_SUFFIXES
+            for path in source_files
+        )
+        tests_allowed = bool(test_files) and all(
+            (
+                path.endswith(".py")
+                and Path(path).name.startswith("test_")
+                or re.search(r"\.(?:test|spec)\.(?:c|m)?js$", path) is not None
+            )
+            for path in test_files
+        )
+        if (
+            has_exo_identity
+            and has_panel_identity
+            and no_shared_change
+            and source_allowed
+            and tests_allowed
+        ):
+            pytest_tests = tuple(path for path in test_files if path.endswith(".py"))
+            js_tests = tuple(
+                path for path in test_files if re.search(r"\.(?:test|spec)\.(?:c|m)?js$", path)
+            )
+            javascript = tuple(
+                path for path in files if Path(path).suffix.lower() in {".js", ".mjs", ".cjs"}
+            )
+            selected: list[tuple[str, ...]] = []
+            if pytest_tests:
+                selected.append(("python3", "-m", "pytest", "-q", *pytest_tests))
+            if js_tests:
+                selected.append(("node", "--test", *js_tests))
+            selected.extend(("node", "--check", path) for path in javascript)
+            selected.append(("git", "diff", "--check", "{validated_base_sha}...HEAD"))
+            profile = "exo_panel_focused"
+            reason = "narrow_exo_panel_change_with_affected_tests"
+            commands = tuple(selected)
+            reuse_permitted = True
+
+    expanded_commands = tuple(
+        tuple(part.replace("{validated_base_sha}", base_sha) for part in command)
+        for command in commands
+    )
+    receipt_payload = {
+        "schema": "skeleton.validation_policy.v1",
+        "repository": repository,
+        "head_sha": head_sha.lower(),
+        "base_sha": base_sha.lower(),
+        "profile": profile,
+        "reason": reason,
+        "changed_files": files,
+        "commands": expanded_commands,
+        "reuse_permitted": reuse_permitted,
+    }
+    receipt = hashlib.sha256(
+        json.dumps(receipt_payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+    return ValidationPolicy(profile, reason, expanded_commands, receipt, reuse_permitted)
+
+
+def _validation_profile_matches_policy(requested_profile: str, policy: ValidationPolicy) -> bool:
+    return (
+        requested_profile in VALIDATION_EXPLICIT_FULL_GATE_PROFILES
+        or requested_profile == policy.profile
+    )
 
 
 def _validation_checkout_metadata_lines(
@@ -13889,6 +14052,29 @@ def validate_pr_branch(body: str) -> str:
             [*status_lines, f"reason={allowed_reason}"],
             "not_met",
         )
+    policy = _validation_policy(
+        repository=request.repository,
+        head_sha=head_sha,
+        base_sha=base_sha,
+        changed_files=validation_changed_files,
+    )
+    status_lines.extend(
+        (
+            f"validation_selected_profile={policy.profile}",
+            f"validation_policy_reason={policy.reason}",
+            f"validation_policy_receipt={policy.receipt}",
+            f"validation_policy_reuse_permitted={str(policy.reuse_permitted).lower()}",
+        )
+    )
+    if request.policy_receipt is not None and request.policy_receipt != policy.receipt:
+        return _maintenance_report(
+            "BLOCKED", task_id, [*status_lines, "reason=validation_policy_receipt_mismatch"], "not_met"
+        )
+    explicit_full_gate = request.profile in VALIDATION_EXPLICIT_FULL_GATE_PROFILES
+    if not _validation_profile_matches_policy(request.profile, policy):
+        return _maintenance_report(
+            "BLOCKED", task_id, [*status_lines, "reason=validation_profile_changed_scope_mismatch"], "not_met"
+        )
     pytest_version = _validation_read_command_value(
         ["python3", "-m", "pytest", "--version"], validation_path
     )
@@ -13908,9 +14094,14 @@ def validate_pr_branch(body: str) -> str:
             "not_met",
         )
 
-    for index, command in enumerate(
-        _validation_profile_commands(request.profile, base_sha), 1
-    ):
+    validation_started = time.monotonic()
+    selected_commands = (
+        _validation_profile_commands(request.profile, base_sha)
+        if explicit_full_gate
+        else policy.commands
+    )
+    passed_commands = 0
+    for index, command in enumerate(selected_commands, 1):
         try:
             code, output = _run_validation_profile_command(
                 list(command), cwd=validation_path
@@ -13933,6 +14124,7 @@ def validate_pr_branch(body: str) -> str:
                 ],
                 "not_met",
             )
+        passed_commands += 1
 
     clean, final_status = _validation_worktree_status(validation_path)
     status_lines.append(f"validation_final_status={final_status}")
@@ -13948,6 +14140,13 @@ def validate_pr_branch(body: str) -> str:
             [*status_lines, f"reason={reason}"],
             "not_met",
         )
+    status_lines.extend(
+        (
+            f"validation_command_count={len(selected_commands)}",
+            f"validation_passed_count={passed_commands}",
+            f"validation_duration_ms={max(0, round((time.monotonic() - validation_started) * 1000))}",
+        )
+    )
     return _maintenance_report("DONE", task_id, status_lines, "met")
 
 
@@ -14115,6 +14314,8 @@ def _trusted_validation_receipt_matches(
     pr_number: int,
     head_sha: str,
     base_sha: str,
+    profile: str,
+    policy_receipt: str,
 ) -> bool:
     return (
         runner_report_status(report) == "DONE"
@@ -14123,6 +14324,8 @@ def _trusted_validation_receipt_matches(
         and f"pull_request={pr_number}" in report
         and f"validation_checkout_head_sha={head_sha}" in report
         and f"validation_base_sha={base_sha}" in report
+        and f"validation_selected_profile={profile}" in report
+        and f"validation_policy_receipt={policy_receipt}" in report
         and "validation_final_status=clean" in report
         and "success_criteria=met" in report
     )
@@ -14134,7 +14337,16 @@ def _trusted_pr_validation_receipt_state(
     pr_number: int,
     head_sha: str,
     base_sha: str,
+    changed_files: tuple[str, ...],
 ) -> tuple[str, str, int | None]:
+    policy = _validation_policy(
+        repository=repository,
+        head_sha=head_sha,
+        base_sha=base_sha,
+        changed_files=changed_files,
+    )
+    if not policy.reuse_permitted:
+        return "not_success", "validation_receipt_reuse_not_permitted", None
     idempotency_key = _continuation_issue_idempotency_key(
         repository, pr_number, head_sha, base_sha
     )
@@ -14229,6 +14441,8 @@ def _trusted_pr_validation_receipt_state(
             pr_number=pr_number,
             head_sha=head_sha,
             base_sha=base_sha,
+            profile=policy.profile,
+            policy_receipt=policy.receipt,
         ):
             return "success", "none", issue_number
     return "not_success", "validation_receipt_not_success", issue_number
@@ -14338,6 +14552,7 @@ def inspect_pr_mergeability(body: str) -> str:
                 pr_number=int(pr["number"]),
                 head_sha=head_sha,
                 base_sha=base_sha,
+                changed_files=tuple(changed_files),
             )
         )
     else:
