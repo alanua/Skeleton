@@ -1,0 +1,29 @@
+{
+  "schema": "skeleton.exo_panel.private_mappings.v1",
+  "panel_sha256": "REPLACE_WITH_64_LOWERCASE_HEX",
+  "server_sha256": "REPLACE_WITH_64_LOWERCASE_HEX",
+  "anchors": {
+    "head_close": "</head>",
+    "body_close": "</body>",
+    "after_third_preset": "REPLACE_WITH_EXACT_COMPLETE_THIRD_BUTTON_HTML",
+    "options_button": "REPLACE_WITH_EXACT_COMPLETE_OPTIONS_BUTTON_HTML",
+    "course_route": "REPLACE_WITH_EXACT_ELEMENT_CONTAINING_data-route-key=\"courses\"",
+    "course_status_after": "REPLACE_WITH_EXACT_EXISTING_COURSE_STATUS_ANCHOR",
+    "footer_html": "REPLACE_WITH_EXACT_COMPLETE_FOOTER_ELEMENT",
+    "footer_script": "REPLACE_WITH_EXACT_COMPLETE_FOOTER_TIMER_SCRIPT",
+    "server_session_route": "REPLACE_WITH_EXACT_PROTECTED_SESSION_RENEW_ROUTE",
+    "server_calendar_route": "REPLACE_WITH_EXACT_AUTHENTICATED_CALENDAR_READ_ROUTE",
+    "server_alarm_route": "REPLACE_WITH_EXACT_PROTECTED_ALARM_OPERATION_ROUTE",
+    "ha_configuration_automation": "automation: !include automations.yaml"
+  },
+  "alarm": {
+    "label": "REPLACE_WITH_REGISTRY_CONFIRMED_LABEL",
+    "boolean_entity": "REPLACE_WITH_REGISTRY_CONFIRMED_INPUT_BOOLEAN",
+    "desk_light_entity": "REPLACE_WITH_REGISTRY_CONFIRMED_LIGHT_ENTITY",
+    "read_path": "REPLACE_WITH_EXISTING_PROTECTED_SAME_ORIGIN_READ_PATH",
+    "write_path": "REPLACE_WITH_EXISTING_PROTECTED_SAME_ORIGIN_WRITE_PATH"
+  },
+  "session": {"renew_path": "REPLACE_WITH_EXISTING_PROTECTED_SAME_ORIGIN_RENEW_PATH", "transport": "http"},
+  "calendar": {"read_path": "REPLACE_WITH_EXISTING_AUTHENTICATED_SAME_ORIGIN_READ_PATH"},
+  "ha": {"automation_include_format": "list", "timezone": "Europe/Berlin"}
+}
