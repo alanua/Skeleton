@@ -1,0 +1,44 @@
+# Public-safe package. The private runtime must map light.desk_light to the exact
+# registry-reviewed desk target before installation. Server timezone must be
+# Europe/Berlin. Do not add `initial:`: HA restores the operator's last choice.
+input_boolean:
+  desk_weekday_alarm:
+    name: Будильник
+    icon: mdi:alarm
+
+automation:
+  - id: exo_desk_weekday_alarm_on_0730_v1
+    alias: "EXO desk weekday alarm: on at 07:30"
+    mode: single
+    triggers:
+      - trigger: time
+        at: "07:30:00"
+    conditions:
+      - condition: time
+        weekday: [mon, tue, wed, thu, fri]
+      - condition: state
+        entity_id: input_boolean.desk_weekday_alarm
+        state: "on"
+    actions:
+      - action: light.turn_on
+        target:
+          entity_id: light.desk_light
+        data:
+          brightness_pct: 100
+
+  - id: exo_desk_weekday_alarm_off_0800_v1
+    alias: "EXO desk weekday alarm: off at 08:00"
+    mode: single
+    triggers:
+      - trigger: time
+        at: "08:00:00"
+    conditions:
+      - condition: time
+        weekday: [mon, tue, wed, thu, fri]
+      - condition: state
+        entity_id: input_boolean.desk_weekday_alarm
+        state: "on"
+    actions:
+      - action: light.turn_off
+        target:
+          entity_id: light.desk_light
