@@ -1,0 +1,22 @@
+{
+  "schema": "skeleton.exo_desk_alarm.operations.v1",
+  "authentication": "protected_skeleton_session_and_csrf_required",
+  "target_source": "core.exo_desk_alarm.DESK_REGISTRY",
+  "operations": [
+    {
+      "operation_id": "exo_desk_alarm_read_v1",
+      "method": "GET",
+      "path": "/operations/exo-desk-alarm",
+      "mutation": false,
+      "response": {"enabled": "boolean"}
+    },
+    {
+      "operation_id": "exo_desk_alarm_set_v1",
+      "method": "PUT",
+      "path": "/operations/exo-desk-alarm",
+      "mutation": true,
+      "request": {"desired": "boolean"},
+      "semantics": "explicit desired state; independent HA readback; fail closed"
+    }
+  ]
+}
