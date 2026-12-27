@@ -1,0 +1,36 @@
+{
+  "schema": "skeleton.home_edge.exo_hue_ble_plan.v1",
+  "status": "REVIEW",
+  "node_id": "home-edge-01",
+  "ha_version": "2026.12",
+  "adapter": {
+    "hci": "hci0",
+    "usb_id": "0a12:0001",
+    "driver": "kernel"
+  },
+  "proxy": {
+    "project": "yuzi-co/btproxy",
+    "version": "v0.10.0",
+    "asset": "btproxy-linux-amd64",
+    "backend": "kernel",
+    "listen_port": 6053,
+    "connection_slots": 1,
+    "scan_mode": "active",
+    "api_encryption": "required",
+    "update_check": false
+  },
+  "device": {
+    "kind": "Philips Hue White 800 Bluetooth light",
+    "ha_integration": "hue_ble",
+    "model_id": null,
+    "bluetooth_address": null,
+    "physical_verification": "required"
+  },
+  "controls": {
+    "approval_lane": "privileged_mutation",
+    "approval_prefix": "Skeleton_Home_Edge.root:",
+    "executor": "/usr/local/bin/home_edge_exec --server",
+    "runtime_deploy_allowed": false,
+    "secret_material_allowed": false
+  }
+}
