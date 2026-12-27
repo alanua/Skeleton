@@ -52,3 +52,38 @@ Invoice mail and technical mail are explicit policy categories:
 
 All receipts are public-safe and assert that no live external side effects were
 executed.
+
+
+## UA.FM POP3 onboarding (PRIVATE / NEEDS_OPERATOR)
+
+The UA.FM adapter is account-locked to `acct:pop3-iua-primary`, TLS
+`pop.ua.fm:995`, and the read-only `mail.pop3.readonly` action. It uses
+the existing `CredentialBroker` and `MailRuntime`. It reads UIDL and TOP 0
+**headers only**; full message bodies and attachments are not supported.
+
+The existing encrypted Bitwarden Machine Account access token is reused by
+the mail systemd service. This does **not** copy or mutate the token or give
+the service the Runner's reference index. The mail service requires its
+own encrypted `mail-secret-reference-index.cred`, granting exactly:
+`mail-pop3-iua / login` and `mail-pop3-iua / password`. The mail action
+approval and namespace key are separate encrypted credentials.
+
+On an operator-controlled, trusted Hetzner session, the root-owned
+`/opt/skeleton-mail-operations/mail_reference_index_bootstrap.py` accepts
+**only** a private JSON object from standard input with `login_ref` and
+`password_ref`. The two references are obtained directly from the
+private Home Secrets registration `i.ua / alvian-ua-fm`, not copied into
+GitHub, chat, shell argv, command history, plaintext files, or logs. Both
+`bitwarden-sm:<UUID>` and bare UUID forms are accepted; the bootstrap
+normalizes them to bare UUIDs, encrypts the mail-only index with
+`systemd-creds`, verifies round-trip decryption and installs atomically.
+It returns only a status and count. It rejects duplicates and an existing
+index, and does not access the Bitwarden vault or mailbox.
+
+If no trusted operator-only input route is available, STOP at
+`NEEDS_OPERATOR`: do not copy private references through an agent,
+substitute Runner's existing reference index, or bypass a denied operation.
+Neither the bootstrap installer nor normal `Mail Worker` installation
+runs the bootstrap. Keep the timer disabled until a separately reviewed
+live read-only canary passes. Production source registration and operator
+approval are independent gates; a test PASS does not authorize activation.
