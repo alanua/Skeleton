@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://skeleton.invalid/schemas/home_prepublication_acceptance.v1.schema.json",
+  "title": "Home pre-publication acceptance evidence",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "baseline", "candidate", "distributed", "comparisons", "regressions", "device_evidence", "tests", "operator_approval"],
+  "properties": {
+    "schema": {"const": "skeleton.home.prepublication_acceptance.v1"},
+    "baseline": {"$ref": "#/$defs/baseline"},
+    "candidate": {"$ref": "#/$defs/artifact"},
+    "distributed": {"$ref": "#/$defs/binding"},
+    "comparisons": {"type": "array", "minItems": 5, "maxItems": 5, "items": {"$ref": "#/$defs/comparison"}},
+    "regressions": {"type": "array", "minItems": 29, "maxItems": 29, "items": {"$ref": "#/$defs/regression"}},
+    "device_evidence": {"$ref": "#/$defs/resultBinding"},
+    "tests": {"type": "array", "minItems": 1, "maxItems": 100, "items": {"$ref": "#/$defs/test"}},
+    "operator_approval": {"enum": ["pending", "approved"]}
+  },
+  "$defs": {
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "artifact": {
+      "type": "object", "additionalProperties": false,
+      "required": ["version_name", "version_code", "apk_sha256", "backend_sha256", "source_snapshot_sha256"],
+      "properties": {
+        "version_name": {"type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"},
+        "version_code": {"type": "integer", "minimum": 1},
+        "apk_sha256": {"$ref": "#/$defs/sha256"}, "backend_sha256": {"$ref": "#/$defs/sha256"},
+        "source_snapshot_sha256": {"$ref": "#/$defs/sha256"}
+      }
+    },
+    "baseline": {
+      "allOf": [
+        {"$ref": "#/$defs/artifact"},
+        {"type": "object", "required": ["stable_release", "release_record_sha256"],
+         "properties": {"stable_release": {"const": true}, "release_record_sha256": {"$ref": "#/$defs/sha256"}}}
+      ],
+      "unevaluatedProperties": false
+    },
+    "binding": {
+      "type": "object", "additionalProperties": false, "required": ["apk_sha256", "backend_sha256"],
+      "properties": {"apk_sha256": {"$ref": "#/$defs/sha256"}, "backend_sha256": {"$ref": "#/$defs/sha256"}}
+    },
+    "resultBinding": {
+      "type": "object", "additionalProperties": false, "required": ["result", "report_sha256", "apk_sha256", "backend_sha256"],
+      "properties": {"result": {"enum": ["pass", "fail", "unverified"]}, "report_sha256": {"$ref": "#/$defs/sha256"},
+        "apk_sha256": {"$ref": "#/$defs/sha256"}, "backend_sha256": {"$ref": "#/$defs/sha256"}}
+    },
+    "comparison": {
+      "type": "object", "additionalProperties": false,
+      "required": ["tool", "result", "report_sha256", "baseline_apk_sha256", "baseline_backend_sha256", "candidate_apk_sha256", "candidate_backend_sha256", "unexpected_changes"],
+      "properties": {"tool": {"enum": ["git", "diffoscope", "jadx", "androguard", "rea"]}, "result": {"enum": ["pass", "fail", "unverified"]},
+        "report_sha256": {"$ref": "#/$defs/sha256"}, "baseline_apk_sha256": {"$ref": "#/$defs/sha256"},
+        "baseline_backend_sha256": {"$ref": "#/$defs/sha256"},
+        "candidate_apk_sha256": {"$ref": "#/$defs/sha256"}, "candidate_backend_sha256": {"$ref": "#/$defs/sha256"},
+        "unexpected_changes": {"type": "array", "maxItems": 100, "items": {"type": "string", "minLength": 1, "maxLength": 200}}}
+    },
+    "regression": {
+      "type": "object", "additionalProperties": false, "required": ["id", "result", "evidence_sha256", "apk_sha256", "backend_sha256"],
+      "properties": {"id": {"pattern": "^(R(0[1-9]|1[0-9]|2[0-8])|U01)$"}, "result": {"enum": ["pass", "fail", "unverified"]},
+        "evidence_sha256": {"$ref": "#/$defs/sha256"}, "apk_sha256": {"$ref": "#/$defs/sha256"}, "backend_sha256": {"$ref": "#/$defs/sha256"}}
+    },
+    "test": {
+      "type": "object", "additionalProperties": false, "required": ["id", "result", "report_sha256", "apk_sha256", "backend_sha256"],
+      "properties": {"id": {"type": "string", "pattern": "^[A-Za-z0-9_.-]{1,96}$"}, "result": {"enum": ["pass", "fail", "unverified"]},
+        "report_sha256": {"$ref": "#/$defs/sha256"}, "apk_sha256": {"$ref": "#/$defs/sha256"}, "backend_sha256": {"$ref": "#/$defs/sha256"}}
+    }
+  }
+}
