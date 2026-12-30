@@ -74,7 +74,7 @@ def test_wrapper_defaults_codex_to_supported_chatgpt_model_and_reports_provider(
     assert codex_argv.read_text(encoding="utf-8").splitlines()[:3] == [
         "exec",
         "--model",
-        "gpt-5.6-sol",
+        "gpt-6.1-sol",
     ]
     assert not fallback_marker.exists()
 
