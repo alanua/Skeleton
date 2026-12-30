@@ -188,6 +188,7 @@ from core.private_static_site_runtime import (
 )
 from core.project_tree import get_project, get_project_by_repo, load_project_tree
 from core.runner_child_environment import (
+    CODEX_AUTH_MODE_CHATGPT,
     CODEX_AUTH_MODE_OPENAI_API,
     prepare_primary_codex_environment,
     sanitize_codegen_child_environment,
@@ -5779,6 +5780,11 @@ def selected_codex_model() -> str | None:
         return None
     if _SAFE_CODEX_MODEL_RE.fullmatch(model) is None:
         raise ValueError("Configured Codex model contains unsupported characters.")
+    if (
+        model == "gpt-5.6-sol"
+        and selected_primary_codex_auth_mode() == CODEX_AUTH_MODE_CHATGPT
+    ):
+        return "gpt-6.1-sol"
     return model
 
 

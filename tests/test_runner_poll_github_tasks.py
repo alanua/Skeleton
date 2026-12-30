@@ -25610,6 +25610,27 @@ def test_codex_exec_command_env_override_inserts_model(monkeypatch: pytest.Monke
     assert command[6:8] == ["--cd", "/tmp/work"]
 
 
+@pytest.mark.parametrize(
+    ("auth_mode", "configured", "expected"),
+    [
+        ("chatgpt", "gpt-5.6-sol", "gpt-6.1-sol"),
+        ("chatgpt", "gpt-6.1-sol", "gpt-6.1-sol"),
+        ("chatgpt", "gpt-5-codex", "gpt-5-codex"),
+        ("chatgpt", "gpt-5.6-sol-custom", "gpt-5.6-sol-custom"),
+        ("openai_api", "gpt-5.6-sol", "gpt-5.6-sol"),
+    ],
+)
+def test_codex_model_legacy_chatgpt_compatibility(
+    monkeypatch: pytest.MonkeyPatch, auth_mode: str, configured: str, expected: str
+) -> None:
+    monkeypatch.setenv("SKELETON_CODEX_AUTH_MODE", auth_mode)
+    monkeypatch.setenv(runner.CODEX_MODEL_ENV, configured)
+
+    assert runner.selected_codex_model() == expected
+    command = runner.codex_exec_command("Synthetic task", "/tmp/work", None)
+    assert command[command.index("--model") + 1] == expected
+
+
 def test_codex_exec_command_rejects_invalid_model_before_run_command(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv(runner.CODEX_MODEL_ENV, "../../bad")
 

@@ -383,7 +383,7 @@ def test_codegen_wrapper_uses_supported_chatgpt_default_model(tmp_path: Path) ->
     assert result.returncode == 0
     lines = result.stdout.splitlines()
     model_index = lines.index("--model")
-    assert lines[model_index + 1] == "gpt-5.6-sol"
+    assert lines[model_index + 1] == "gpt-6.1-sol"
 
 
 def test_codegen_wrapper_rejects_security_override(tmp_path: Path) -> None:
