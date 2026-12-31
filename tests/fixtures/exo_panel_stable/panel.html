@@ -1,0 +1,32 @@
+<!doctype html>
+<html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>EXO synthetic fixture</title></head>
+<body><main id="screen" class="exo-panel metro" data-theme="light">
+<section id="weather" class="exo-card exo-weather" data-exo-widget="weather">
+  <div class="exo-weather-current"><h2>Weather</h2><img id="weather-icon" alt="Current weather"><div id="weather-current" class="exo-weather-current-value">-12 °C</div><div id="weather-summary">Overcast</div><div id="weather-freshness" class="exo-freshness">Updated just now</div></div>
+  <div class="exo-weather-detail"><div class="exo-hourly" role="table" aria-label="Hourly forecast"><div class="exo-hourly-row" role="row">
+    <div class="exo-hourly-cell" role="cell"><img class="exo-hourly-icon" alt="Cloud"><span>10:00</span><span class="exo-hourly-value">-12 °C</span></div>
+    <div class="exo-hourly-cell" role="cell"><img class="exo-hourly-icon" alt="Rain"><span>11:00</span><span class="exo-hourly-value">-11 °C</span></div>
+    <div class="exo-hourly-cell" role="cell"><img class="exo-hourly-icon" alt="Rain"><span>12:00</span><span class="exo-hourly-value">-10 °C</span></div>
+    <div class="exo-hourly-cell" role="cell"><img class="exo-hourly-icon" alt="Cloud"><span>13:00</span><span class="exo-hourly-value">-9 °C</span></div>
+    <div class="exo-hourly-cell" role="cell"><img class="exo-hourly-icon" alt="Sun"><span>14:00</span><span class="exo-hourly-value">-8 °C</span></div>
+  </div></div><div class="exo-metrics" role="table" aria-label="Weather details"><div class="exo-metrics-row" role="row">
+    <div class="exo-metric" role="cell">Feels like<span class="exo-metric-value">-18 °C</span></div><div class="exo-metric" role="cell">Humidity<span class="exo-metric-value">88%</span></div><div class="exo-metric" role="cell">Wind<span class="exo-metric-value">28 kilometres per hour</span></div><div class="exo-metric" role="cell">Sunrise<span class="exo-metric-value">08:41</span></div><div class="exo-metric" role="cell">Sunset<span class="exo-metric-value">16:03</span></div>
+  </div></div></div>
+</section>
+<div class="exo-columns"><div class="exo-column">
+<section id="calendar" class="exo-card" data-exo-widget="calendar"><h2>Calendar</h2><select id="calendar-source" class="exo-control"><option>Family calendar</option></select><div id="calendar-items">Dentist — 14:30</div><div id="calendar-freshness" class="exo-freshness">Online</div></section>
+<section id="transit" class="exo-card" data-exo-widget="transit"><h2>Transit</h2><div id="transit-items">U2 · 4 min</div><div id="transit-freshness" class="exo-freshness">Online</div></section>
+<section id="news" class="exo-card" data-exo-widget="news"><h2>News</h2><select id="news-source" class="exo-control"><option>Local</option></select><div id="news-items">Synthetic headline</div><div id="news-freshness" class="exo-freshness">Online</div></section>
+</div><div class="exo-column">
+<section id="lights" class="exo-card" data-exo-widget="lights"><h2>Lights</h2>
+  <div class="exo-row" data-light="1"><span class="exo-row-label">Kitchen</span><input class="exo-range" type="range" value="45"><span class="exo-percent">45%</span><button class="effect-toggle">Effect</button><div class="exo-menu" hidden><button>None</button><button>Color loop</button></div><span class="exo-row-status">On</span></div>
+  <div class="exo-row" data-light="2"><span class="exo-row-label">Living room</span><input class="exo-range" type="range" value="60"><span class="exo-percent">60%</span><button class="effect-toggle">Effect</button><div class="exo-menu" hidden><button>None</button><button>Candle</button></div><span class="exo-row-status">On</span></div>
+  <div class="exo-row" data-light="3"><span class="exo-row-label">Hall</span><input class="exo-range" type="range" value="0"><span class="exo-percent">0%</span><button class="effect-toggle">Effect</button><div class="exo-menu" hidden><button>None</button></div><span class="exo-row-status">Off</span></div>
+  <div class="exo-row" data-light="4"><span class="exo-row-label">Bedroom</span><input class="exo-range" type="range" value="20"><span class="exo-percent">20%</span><button class="effect-toggle">Effect</button><div class="exo-menu" hidden><button>None</button><button>Night</button></div><span class="exo-row-status">On</span></div>
+</section>
+<section id="tv" class="exo-card" data-exo-widget="tv"><h2>TV</h2><span id="tv-state" class="exo-row-status">Paused</span><button id="tv-play">Play</button><button id="tv-volume">Volume</button></section>
+<section id="printer" class="exo-card" data-exo-widget="printer"><h2>Printer</h2><span id="printer-state">Operational</span><button id="printer-refresh">Refresh</button></section>
+</div></div></main>
+<script>(function () { var request = window.existingAuthenticatedRequest; window.existingPanel = { session: 'fixture-session', csrf: 'fixture-csrf', request: request, weatherSource: '/existing/weather', calendarSource: '/existing/calendar', transitSource: '/existing/transit', newsSource: '/existing/news', tvSource: '/existing/tv', printerHook: window.existingPrinterHook }; }());</script>
+<!-- EXO_EXISTING_PANEL_SCRIPT_END -->
+</body></html>

@@ -1,0 +1,50 @@
+/* EXO stable layout contract v1. Metro is the baseline; appearance may layer later. */
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; min-width: 0; overflow-x: hidden; }
+.exo-panel { box-sizing: border-box; width: 100%; max-width: 1180px; margin: 0 auto; padding: 16px; font-size: 16px; line-height: 1.35; }
+.exo-panel *, .exo-panel *:before, .exo-panel *:after { box-sizing: border-box; }
+.exo-card { min-width: 0; margin: 0 0 16px; padding: 16px; overflow: visible; }
+.exo-columns { display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap; margin: 0 -8px; }
+.exo-column { min-width: 280px; width: 50%; padding: 0 8px; }
+.exo-row { display: -webkit-flex; display: flex; min-height: 48px; -webkit-align-items: center; align-items: center; }
+.exo-row + .exo-row { border-top: 1px solid rgba(255,255,255,.16); }
+.exo-row-label { min-width: 0; -webkit-flex: 1 1 auto; flex: 1 1 auto; padding-right: 12px; overflow-wrap: break-word; }
+.exo-row-status { min-width: 7em; -webkit-flex: 0 0 auto; flex: 0 0 auto; text-align: right; font-variant-numeric: tabular-nums; }
+.exo-control, .exo-panel button, .exo-panel input, .exo-panel select { min-height: 44px; font-size: 16px; }
+.exo-range { width: 100%; margin: 4px 0; touch-action: pan-y; }
+.exo-percent { display: inline-block; min-width: 4ch; text-align: right; font-variant-numeric: tabular-nums; }
+
+.exo-weather { display: -webkit-flex; display: flex; -webkit-align-items: stretch; align-items: stretch; }
+.exo-weather-current { width: 34%; min-width: 190px; padding-right: 16px; }
+.exo-weather-current-value { font-size: 2rem; font-variant-numeric: tabular-nums; }
+.exo-weather-detail { min-width: 0; width: 66%; border-left: 1px solid rgba(255,255,255,.16); padding-left: 16px; }
+.exo-hourly, .exo-metrics { display: table; width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 6px; }
+.exo-hourly-row, .exo-metrics-row { display: table-row; }
+.exo-hourly-cell, .exo-metric { display: table-cell; width: 20%; min-width: 0; padding: 7px 4px; text-align: center; vertical-align: top; overflow-wrap: break-word; }
+.exo-hourly-icon { display: block; width: 32px; height: 32px; margin: 0 auto 4px; object-fit: contain; }
+.exo-hourly-value, .exo-metric-value { display: block; min-height: 1.4em; font-variant-numeric: tabular-nums; }
+.exo-freshness { min-height: 1.4em; overflow-wrap: break-word; }
+.exo-menu[hidden] { display: none; }
+
+@media (max-width: 767px) {
+  .exo-panel { padding: 10px; font-size: 16px; }
+  .exo-card { margin-bottom: 10px; padding: 12px; }
+  .exo-column { width: 100%; min-width: 0; padding: 0 8px; }
+  .exo-weather { display: block; }
+  .exo-weather-current, .exo-weather-detail { width: 100%; min-width: 0; padding: 0; border-left: 0; }
+  .exo-weather-detail { margin-top: 12px; border-top: 1px solid rgba(255,255,255,.16); padding-top: 8px; }
+  .exo-hourly, .exo-metrics, .exo-hourly-row, .exo-metrics-row { display: block; table-layout: auto; }
+  .exo-hourly-row, .exo-metrics-row { display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap; }
+  .exo-hourly-cell, .exo-metric { display: block; width: 33.333%; min-width: 96px; -webkit-flex: 1 0 33.333%; flex: 1 0 33.333%; }
+  .exo-row { -webkit-flex-wrap: wrap; flex-wrap: wrap; padding: 4px 0; }
+  .exo-row-status { min-width: 5em; }
+}
+
+@media (min-width: 768px) and (max-width: 900px) {
+  .exo-panel { padding: 14px; }
+  .exo-column { width: 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .exo-panel *, .exo-panel *:before, .exo-panel *:after { -webkit-transition: none !important; transition: none !important; }
+}
