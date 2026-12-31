@@ -466,6 +466,12 @@ def _validation_receipt_issue_json(
     idempotency_key = runner._continuation_issue_idempotency_key(
         repository, pr_number, head_sha, base_sha
     )
+    policy = runner._validation_policy(
+        repository=repository,
+        head_sha=head_sha,
+        base_sha=base_sha,
+        changed_files=("docs/example.md",),
+    )
     receipt = "\n".join(
         (
             f"{status}: Runner host maintenance task completed.",
@@ -474,6 +480,8 @@ def _validation_receipt_issue_json(
             f"pull_request={pr_number}",
             f"validation_checkout_head_sha={receipt_head_sha or head_sha}",
             f"validation_base_sha={receipt_base_sha or base_sha}",
+            f"validation_selected_profile={policy.profile}",
+            f"validation_policy_receipt={policy.receipt}",
             "validation_final_status=clean",
             "success_criteria=met" if status == "DONE" else "success_criteria=not_met",
         )
@@ -23560,6 +23568,80 @@ def test_validate_pr_branch_unsupported_profile_blocks() -> None:
 
     assert report.startswith("BLOCKED:")
     assert "reason=unsupported_validation_profile" in report
+
+
+def test_validation_policy_selects_narrow_exo_panel_checks_from_actual_paths() -> None:
+    policy = runner._validation_policy(
+        repository="alanua/EXO",
+        head_sha=HEAD_SHA,
+        base_sha="b" * 40,
+        changed_files=(
+            "web/panel/five-buttons.js",
+            "web/panel/five-buttons.css",
+            "tests/exo_panel.test.js",
+        ),
+    )
+
+    assert policy.profile == "exo_panel_focused"
+    assert policy.reason == "narrow_exo_panel_change_with_affected_tests"
+    assert ("node", "--test", "tests/exo_panel.test.js") in policy.commands
+    assert ("node", "--check", "web/panel/five-buttons.js") in policy.commands
+    assert not any(command[:3] == ("python3", "-m", "pytest") for command in policy.commands)
+
+
+@pytest.mark.parametrize(
+    "changed_files",
+    (
+        ("web/panel/five-buttons.js",),  # affected tests are mandatory
+        ("web/panel/five-buttons.js", "core/auth/session.js", "tests/exo_panel.test.js"),
+        ("web/panel/five-buttons.js;touch /tmp/pwned", "tests/exo_panel.test.js"),
+        (),
+    ),
+)
+def test_validation_policy_unknown_shared_missing_test_or_injection_falls_back_full(
+    changed_files: tuple[str, ...],
+) -> None:
+    policy = runner._validation_policy(
+        repository="alanua/EXO",
+        head_sha=HEAD_SHA,
+        base_sha="b" * 40,
+        changed_files=changed_files,
+    )
+
+    assert policy.profile == "full_pytest"
+    assert policy.commands == (("python3", "-m", "pytest", "-q"),)
+    assert policy.reuse_permitted is False
+
+
+def test_validation_policy_receipt_binds_head_base_and_changed_scope() -> None:
+    arguments = dict(
+        repository=runner.REPO,
+        head_sha=HEAD_SHA,
+        base_sha="b" * 40,
+        changed_files=("docs/VALIDATION.md",),
+    )
+    original = runner._validation_policy(**arguments)
+    changed_head = runner._validation_policy(**{**arguments, "head_sha": "c" * 40})
+    changed_base = runner._validation_policy(**{**arguments, "base_sha": "d" * 40})
+    changed_scope = runner._validation_policy(
+        **{**arguments, "changed_files": ("docs/OTHER.md",)}
+    )
+
+    assert original.profile == "docs_only"
+    assert len({original.receipt, changed_head.receipt, changed_base.receipt, changed_scope.receipt}) == 4
+
+
+def test_validation_profile_mismatch_is_rejected_but_full_final_gate_is_allowed() -> None:
+    policy = runner._validation_policy(
+        repository=runner.REPO,
+        head_sha=HEAD_SHA,
+        base_sha="b" * 40,
+        changed_files=("docs/VALIDATION.md",),
+    )
+
+    assert runner._validation_profile_matches_policy("docs_only", policy)
+    assert runner._validation_profile_matches_policy("full_pytest", policy)
+    assert not runner._validation_profile_matches_policy("exo_panel_focused", policy)
 
 
 def test_validate_pr_branch_primary_gh_metadata_success_reports_source() -> None:
