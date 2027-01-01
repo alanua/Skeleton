@@ -503,6 +503,20 @@ private fun mediaUiMode(raw:String,current:String="unknown"):String=when(raw.tri
     "video"->"mpv"
     else->raw.trim()
 }
+internal fun homeBackendMode(target:String):String?=when(target.trim().lowercase(Locale.ROOT)){
+    "kiosk"->"youtube"
+    "mpv"->"video"
+    "tv"->"tv"
+    "games"->"games"
+    else->null
+}
+internal fun homeRemotePanel(mode:String):Int=when(mode.trim().lowercase(Locale.ROOT)){
+    "kiosk"->0
+    "mpv"->1
+    "tv"->2
+    "games"->3
+    else->-1
+}
 private suspend fun endpointVideoSelection(api:HomeApi,endpointId:String):JSONObject=
     runCatching{api.get(endpointPath(endpointId,"/video/selection"))}.getOrElse{
         api.get("/api/video/selection?endpoint_id=${Uri.encode(endpointId)}")
@@ -1675,7 +1689,7 @@ private fun Header(title:String, connected:Boolean, endpointId:String, endpoints
         Column(Modifier.fillMaxSize()) {
         Header(ui("Головна"),api.server!=null,endpoint.endpointId,endpoints,onEndpoint,onMenu,ambientColor=ambientUiColor.takeIf{ambientBitmap!=null},captureCharged=captureCharged,captureEnabled=captureEnabled,onCapture={capturePress()},hyperion=hyperion,onHyperion={onHyperion(!hyperion)})
         Column(Modifier.weight(1f).padding(horizontal=13.dp)) {
-            ModeRow(mode,ambientUiColor.takeIf{ambientBitmap!=null},includeGames=endpoint.adapterKind!="samsung"){target->if(target!=mode){mode=target;scope.launch{val sm=when(target){"kiosk"->"youtube";"tv"->"tv";else->"video"};runCatching{api.post(endpointPath(endpoint.endpointId,"/mode"),endpointMutation(endpoint.endpointId,"mode" to sm))};refresh()}}}
+            ModeRow(mode,ambientUiColor.takeIf{ambientBitmap!=null},includeGames=endpoint.adapterKind!="samsung"){target->val sm=homeBackendMode(target);if(sm!=null&&target!=mode){mode=target;scope.launch{runCatching{api.post(endpointPath(endpoint.endpointId,"/mode"),endpointMutation(endpoint.endpointId,"mode" to sm))};refresh()}}}
             Spacer(Modifier.height(6.dp))
             PersistentHomeRemotes(
                 api=api,
@@ -1702,12 +1716,25 @@ private fun Header(title:String, connected:Boolean, endpointId:String, endpoints
 @Composable private fun PlayerTitleLine(title:String,top:Dp){Text(title,Modifier.fillMaxWidth().padding(top=top).basicMarquee(iterations=Int.MAX_VALUE),fontSize=14.sp,fontWeight=FontWeight.SemiBold,color=Text,maxLines=1,softWrap=false,textAlign=androidx.compose.ui.text.style.TextAlign.Center)}
 
 @Composable private fun PersistentHomeRemotes(api:HomeApi,active:Boolean,endpointId:String,mode:String,youtubePlayer:JSONObject,youtubeRemotePlayer:JSONObject,videoPlayer:JSONObject,tvPlayer:JSONObject,volume:Int,onVolume:(Int)->Unit,onRemote:(String)->Unit,onControl:(String)->Unit,onSeek:(Int)->Unit,onMute:()->Unit){
-    // Exactly three permanent remote surfaces. Games reuses the video surface; it never creates a fourth remote.
-    val panel=when(mode){"kiosk"->0;"tv"->2;else->1}
+    // Games is its own mode: it never renders the VIDEO remote, and unknown
+    // modes stay neutral instead of defaulting to VIDEO. No existing native
+    // Games control surface exists in public source yet, so Games shows a
+    // dedicated non-VIDEO state; the game-control surface is a follow-up.
+    val panel=homeRemotePanel(mode)
     Box(Modifier.fillMaxSize()){
         PersistentTabSlot(panel==0){YoutubeRemoteCard(api,endpointId,youtubePlayer,youtubeRemotePlayer,volume,onVolume,onRemote,onSeek,onMute)}
         PersistentTabSlot(panel==1){VideoRemoteCard(api,endpointId,videoPlayer,volume,onVolume,onControl,onSeek,onMute)}
         PersistentTabSlot(panel==2){TvRemoteCard(api,active,endpointId,tvPlayer,volume,onVolume,onControl,onMute)}
+        PersistentTabSlot(panel==3){GamesModeCard()}
+    }
+}
+
+@Composable private fun GamesModeCard(){
+    Column(Modifier.fillMaxSize(),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
+        Mdi("gamepad-variant",40.dp,Accent)
+        Spacer(Modifier.height(10.dp))
+        Text("Games",fontSize=18.sp,fontWeight=FontWeight.Bold,color=Text)
+        Text("Games mode is active on the selected endpoint.",fontSize=12.sp,color=Muted,modifier=Modifier.padding(top=6.dp))
     }
 }
 
