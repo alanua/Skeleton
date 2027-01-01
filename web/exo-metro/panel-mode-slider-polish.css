@@ -1,0 +1,20 @@
+/* The disabled state belongs to the whole visual control, never the native range. */
+.exo-slider-group.is-disabled { opacity: .45; }
+.exo-slider-group.is-disabled input[type="range"] { opacity: 1 !important; }
+.exo-slider-group.is-disabled input[type="range"]::-webkit-slider-runnable-track,
+.exo-slider-group.is-disabled input[type="range"]::-webkit-slider-thumb { opacity: 1 !important; }
+.exo-slider-group.is-disabled input[type="range"]::-moz-range-track,
+.exo-slider-group.is-disabled input[type="range"]::-moz-range-progress,
+.exo-slider-group.is-disabled input[type="range"]::-moz-range-thumb { opacity: 1 !important; }
+.exo-slider-group.is-disabled input[type="range"]::-ms-track,
+.exo-slider-group.is-disabled input[type="range"]::-ms-fill-lower,
+.exo-slider-group.is-disabled input[type="range"]::-ms-fill-upper,
+.exo-slider-group.is-disabled input[type="range"]::-ms-thumb { opacity: 1 !important; }
+.exo-slider-group input[type="range"].exo-white-vertical-thumb::-webkit-slider-thumb { background: #fff; opacity: 1 !important; }
+.exo-slider-group input[type="range"].exo-white-vertical-thumb::-moz-range-thumb { background: #fff; opacity: 1 !important; }
+.exo-slider-group input[type="range"].exo-white-vertical-thumb::-ms-thumb { background: #fff; opacity: 1 !important; }
+
+/* Existing option nodes stay in the same equal-width flex list. */
+.exo-mode-options { display: flex; flex-wrap: wrap; }
+.exo-mode-options > button { box-sizing: border-box; flex: 1 1 0; }
+.exo-mode-options > .exo-mode-list-final { margin-left: auto; }

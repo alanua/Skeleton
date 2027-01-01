@@ -1,0 +1,5 @@
+/* Fixed geometry prevents poll/readback state changes from reflowing the row. */
+.desk-presets { display: table; table-layout: fixed; width: 100%; }
+.desk-presets > .desk-preset { display: table-cell; width: 25%; box-sizing: border-box; }
+.exo-alarm-status { display: block; min-height: 1.2em; white-space: nowrap; overflow: hidden; }
+.exo-alarm.is-error { outline: 2px solid #b00020; }

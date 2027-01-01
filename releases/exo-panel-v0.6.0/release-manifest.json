@@ -1,0 +1,26 @@
+{
+  "schema": "skeleton.exo_panel.private_stage_release.v1",
+  "version": "0.6.0",
+  "stage_only": true,
+  "source_refs": [
+    {"issue": 5170, "commit": "2efe210e1764259feca2b25accecc096e73d753f", "role": "stable geometry and confirmed-state readback"},
+    {"issue": 5180, "commit": "5676c0c37e720b945cda6c2a564371760fa6c322", "role": "desk alarm and Modes"},
+    {"issue": 5184, "commit": "ff0e509eb64f02652cbe8c205adb7102d1b5e064", "role": "authenticated session rolling renewal; durable HTTP grant excluded"},
+    {"issue": 5186, "commit": "353dba428d0b17c89b952b7e734d96fce4a13801", "role": "course vacation gate"},
+    {"issue": 5175, "commit": "9df256457c6e261ad41bc724fdfc373feab5de0a", "role": "latest-release browser comparison correction; framework adoption remains frozen"},
+    {"issue": 5189, "commit": "88983e0b82c18ad2998d3df1c6fe7031dd46e6e2", "role": "single guarded footer mutation mechanism, retargeted to 0.6.0"},
+    {"issue": 5193, "commit": "fdc9289433003bb0c6846452a77c4a68e6b59b43", "role": "exact validated guarded private composer base"}
+  ],
+  "composition_order": ["stable_state", "alarm_modes", "session_renewal", "course_vacation", "panel_polish", "version_marker"],
+  "assets": {
+    "stable_state": {"path": "web/exo-stable-v1/exo-state-v1.js", "sha256": "9b4700145c7e84dcc0fb6e3c400efece67f3d2f9bfa452f4f3c1aa398b68a40b"},
+    "alarm_css": {"path": "config/exo_desk_alarm/panel_alarm.css", "sha256": "dd481614870732d82f41eedc3e033782f36fc49050aa8645b3736209731e33ad"},
+    "alarm_js": {"path": "config/exo_desk_alarm/panel_alarm.js", "sha256": "0190a277a76006666fc964f6172fdb51232ed32a61367760ef354b3ca4ac8744"},
+    "course_js": {"path": "web/exo-metro/course-vacation-gate.js", "sha256": "b15771506cb69137a03e725b780b781c2bfb2789de576346f05f0c452d95d76d"},
+    "polish_css": {"path": "web/exo-metro/panel-mode-slider-polish.css", "sha256": "1bf7ee3ec5d9cdfee23f4606b92c3d94e3b9431a370de098969350a85dc2a017"},
+    "polish_js": {"path": "web/exo-metro/panel-mode-slider-polish.js", "sha256": "dcc1905cf69377ec6e70c6f3d947f90863f56b6a8e8c9f7c05577b4c20b7f92e"}
+  },
+  "outputs": ["panel.html", "server.source", "ha-automations.yaml", "control-bindings.json", "composition-receipt.json"],
+  "credentials": "forbidden",
+  "rollback": "remove the separate stage directory; private inputs are never modified"
+}
