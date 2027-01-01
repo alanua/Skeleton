@@ -1,0 +1,6 @@
+# Merge into the operator-selected Lovelace view; do not replace the dashboard.
+type: entities
+title: Режими
+entities:
+  - entity: input_boolean.desk_weekday_alarm
+    name: Будильник
